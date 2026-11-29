@@ -79,3 +79,4 @@ ha-config/**
 # Local Debug Artifacts
 probe-output/
 .claude/
+.agent-audit/
