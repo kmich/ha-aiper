@@ -336,8 +336,11 @@ S1, with a stricter contract than the legacy sweep:
 - only a reported `0` or `1` (or its label) is accepted; `-1` and other codes
   leave the select unknown
 - the working variant is learned under `clean_path_read:scuba_s3`, so a hit
-  costs one paced request per refresh, and a full miss (up to 48 paced
-  requests) is not repeated for six hours
+  costs one paced request per refresh, and a full miss (48 paced requests,
+  plus backoff retries on 429/5xx or connection errors) is not repeated for
+  six hours or until Home Assistant restarts
+- a `401`/`403` answer counts as a miss; the poll never refreshes the token or
+  logs in again, so it cannot trip Aiper's single-session conflict
 - a pending clean-path selection from Home Assistant is not overwritten
 
 `# TODO: verify on hardware` -- which endpoint answers for the S3, and whether

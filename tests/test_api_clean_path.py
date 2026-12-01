@@ -463,8 +463,10 @@ def _scuba_s3_api(monkeypatch: pytest.MonkeyPatch, responses: dict[tuple[str, bo
     calls: list[tuple[str, frozenset[str], bool]] = []
 
     def responder(encrypted: bool):
-        async def call(method: str, path: str, body: dict[str, Any]) -> dict[str, Any]:
+        async def call(method: str, path: str, body: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
             assert method == "POST"
+            # An unattended poll must never re-login on a 401/403 answer.
+            assert kwargs == ({"retry_login": False} if encrypted else {})
             calls.append((path, frozenset(body), encrypted))
             return responses.get((path, encrypted), {"code": "500", "successful": False})
 

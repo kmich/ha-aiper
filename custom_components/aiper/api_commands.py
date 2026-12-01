@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Callable, Sequence
 from contextlib import suppress
 from typing import Any
 
@@ -126,6 +126,8 @@ class AiperCommandClient(AiperMqttClient):
         paths: Sequence[str],
         bodies: Sequence[dict[str, Any]],
         accept: Callable[[dict[str, Any]], bool] = lambda _payload: True,
+        *,
+        retry_login: bool = True,
     ) -> dict[str, Any] | None:
         """Try REST path/body variants until one returns an accepted success payload.
 
@@ -135,6 +137,10 @@ class AiperCommandClient(AiperMqttClient):
         not repeated for ROUTE_MISS_COOLDOWN_SECONDS (only a learned variant,
         if any, is retried), so a model without a working contract does not
         replay 100+ paced requests on every command.
+
+        ``retry_login=False`` is for unattended polls: a 401/403 from a
+        candidate endpoint is then just a miss, instead of a token refresh and
+        re-login per request that could trip Aiper's single-session conflict.
         """
         key = self._route_key(operation, sn)
         learned = self._learned_routes.get(key)
@@ -156,14 +162,17 @@ class AiperCommandClient(AiperMqttClient):
         for path, body in candidates:
             encrypted_first = not (learned and _matches(path, body) and learned.get("encrypted") is False)
             for encrypted in (encrypted_first, not encrypted_first):
-                call = self._call_encrypted if encrypted else self._call_plain
 
                 async def request(
-                    call: Callable[..., Awaitable[dict[str, Any]]] = call,
+                    encrypted: bool = encrypted,
                     path: str = path,
                     body: dict[str, Any] = body,
                 ) -> dict[str, Any]:
-                    return await call("POST", path, body)
+                    if not encrypted:
+                        return await self._call_plain("POST", path, body)
+                    if retry_login:
+                        return await self._call_encrypted("POST", path, body)
+                    return await self._call_encrypted("POST", path, body, retry_login=False)
 
                 try:
                     payload = await self._call_with_zoneid(sn, request)
@@ -314,6 +323,7 @@ class AiperCommandClient(AiperMqttClient):
             SCUBA_S3_CLEAN_PATH_QUERY_PATHS,
             await self._clean_path_query_bodies(sn),
             accept=lambda p: self._strict_clean_path_from_payload(p) is not None,
+            retry_login=False,
         )
         return self._strict_clean_path_from_payload(payload) if payload else None
 
