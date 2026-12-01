@@ -32,6 +32,10 @@ Alternatively, follow these manual steps:
 
 ## Recent Changes
 
+### v2.2.1
+- Scuba S3: mode 1 is labelled **Auto**, matching the Aiper app and cleaning history. Automations that select "Smart" on an S3 must use "Auto".
+- Scuba S3: cleaning history and the next scheduled clean update within minutes of the cleaner coming back online, instead of once a day.
+
 ### v2.2.0
 - Scuba S3: the Clean path select reads its current value from the cloud instead of staying unknown. Not yet verified on S3 hardware.
 - Scuba: the Mode sensor shows **Idle** instead of "Mode 0" when no cleaning task is active, and the cleaning-mode select never offers code 0.
