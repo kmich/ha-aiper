@@ -21,7 +21,7 @@ it with a separate readback.
 | --- | --- | --- | --- | --- |
 | Scuba S3 | V1.0.0 | Battery and lifecycle | Observed: Machine reports battery, status, in-water state and minute-based runtime. | [#59](https://github.com/kmich/ha-aiper/issues/59) |
 | Scuba S3 | V1.0.0 | Clean path | Readback only: The device returned a current clean-path value. A write followed by independent readback is unverified. | [#59](https://github.com/kmich/ha-aiper/issues/59) |
-| Scuba S3 | V1.0.0 | Mode choices | Family default: MQTT reports the active mode, and the integration inherits the Scuba mode choices. | [#59](https://github.com/kmich/ha-aiper/issues/59) |
+| Scuba S3 | V1.0.0 | Mode choices | Family default: MQTT reports the active mode, and the integration inherits the Scuba mode choices. Mode `1` is labelled Auto, as in the app and the cloud history. | [#59](https://github.com/kmich/ha-aiper/issues/59) |
 | Scuba S3 | V1.0.0 | Cloud history | Observed: The N30 history page and statistics returned the reported run times, durations, and count. | [#59](https://github.com/kmich/ha-aiper/issues/59) and Aiper Android 3.8.0 |
 | Scuba S3 | V1.0.0 | Schedule | Observed: The cloud cycle-cleaning plan matched the saved weekdays, start time, and duration. | [#59](https://github.com/kmich/ha-aiper/issues/59) and Aiper Android 3.8.0 |
 | Scuba V3 | V5.0.0 | Charging | Observed: Status 2 means charging and status 3 means charged. A power-meter trace corroborates the interpretation. | [#38](https://github.com/kmich/ha-aiper/issues/38) and [#49](https://github.com/kmich/ha-aiper/issues/49) |
@@ -47,6 +47,17 @@ A live S3 capture matched both run times and rounded durations, the run
 count, and the saved schedule. Home Assistant displays **Scheduled** when a
 history record identifies a scheduled run and omits cleaning-area details.
 In this case the owner reported **Floor** in the app. [Live capture](https://github.com/kmich/ha-aiper/issues/59#issuecomment-7203015536)
+
+The S3 is offline under water for its whole run and uploads the run record once
+it reaches Wi-Fi again. The owner's report showed that a new run only appeared
+after pressing **Refresh metadata**, since history otherwise refreshes with the
+daily metadata. When an S3 comes back online, or is seen to stop running, Home
+Assistant now re-reads its cloud history and schedule on up to three REST polls
+and stops once a new run appears. A reconnect while a re-read is already
+pending adds no extra reads, and a reconnect only counts after at least ten
+minutes offline, so a REST device list and MQTT NetStat that briefly disagree
+about `online` cannot trigger repeated reads. The S3 also drops offline while asleep on the
+charger, so each wake costs at most three history reads.
 
 ### Scuba S3 device health
 
@@ -87,6 +98,10 @@ The Scuba mode map is currently:
 - `3`: Wall
 - `4`: Waterline
 - `5`: Scheduled
+
+The Scuba S3 labels mode `1` **Auto** instead of Smart, because the Aiper app
+and the S3 cloud history both use that name (issue #59). Only the label
+differs; the S3 keeps the generic Scuba mode list.
 
 Mode `0` is not a cleaning mode. The Scuba S3 reports it while it sits on the
 charger (status Charging or Charged, issues #59 and #86), and the S1 charging

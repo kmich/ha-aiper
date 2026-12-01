@@ -2,6 +2,27 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- The Scuba S3 Mode sensor and cleaning-mode select call mode `1` **Auto**,
+  as the Aiper app and the S3 cleaning history do, instead of "Smart". One run
+  no longer shows as Smart on the Mode sensor and Auto in Last cleaning mode.
+  Automations that select "Smart" on an S3 must use "Auto" instead. Other
+  Scuba models keep "Smart". Reported by
+  [@toddc1976](https://github.com/toddc1976) in
+  [#59](https://github.com/kmich/ha-aiper/issues/59).
+- Scuba S3 cleaning history and the next scheduled clean update shortly after a
+  run instead of up to a day later. The S3 is offline under water for its whole
+  run and uploads the record once it reaches Wi-Fi, so when it comes back
+  online, or is seen to stop running, the integration re-reads its cloud
+  history and schedule on up to three five-minute polls. It stops as soon as a
+  new run appears. Reconnects after less than ten minutes offline do not
+  count. **Refresh metadata** is usually no longer needed, but a record the
+  cloud receives later than that still waits for the next reconnect or the
+  daily refresh.
+  ([#59](https://github.com/kmich/ha-aiper/issues/59)) Not yet verified on S3
+  hardware.
+
 ## [2.2.0] - 2026-12-01
 
 ### Changed

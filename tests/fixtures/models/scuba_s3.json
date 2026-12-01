@@ -31,7 +31,7 @@
     {
       "feature": "Mode choices",
       "support": "Family default",
-      "detail": "MQTT reports the active mode, and the integration inherits the Scuba mode choices.",
+      "detail": "MQTT reports the active mode, and the integration inherits the Scuba mode choices. Mode `1` is labelled Auto, as in the app and the cloud history.",
       "source": "[#59](https://github.com/kmich/ha-aiper/issues/59)",
       "capability": "mode_select",
       "exposed": true

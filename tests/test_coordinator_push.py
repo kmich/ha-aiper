@@ -1428,6 +1428,12 @@ async def test_s3_status_only_charging_push_resets_runtime_and_survives_poll(has
         async def get_devices(self) -> list[dict[str, Any]]:
             return [{"sn": "S3DEV", "machineStatus": 2, "runTime": 31, "battLevel": 81}]
 
+        # The run end opens the S3 history re-read; a failed read keeps the poll going.
+        async def get_scuba_s3_cycle_schedule(self, _sn: str) -> dict[str, Any]:
+            raise TimeoutError
+
+        get_scuba_s3_history_page = get_scuba_s3_cycle_schedule
+
     coordinator = make_coordinator(Api(), hass=hass)
     coordinator._devices = {"S3DEV": dict(raw)}
     coordinator._last_metadata_fetch = {"S3DEV": dt_util.utcnow()}

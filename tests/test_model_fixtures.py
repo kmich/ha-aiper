@@ -86,7 +86,7 @@ EXPECTED_PROFILES: dict[str, dict[str, Any]] = {
             "warning",
             "wifi",
         },
-        "mode_map": {1: "Smart", 2: "Floor", 3: "Wall", 4: "Waterline", 5: "Scheduled"},
+        "mode_map": {1: "Auto", 2: "Floor", 3: "Wall", 4: "Waterline", 5: "Scheduled"},
     },
     "scuba_v3": {
         "family": "scuba",

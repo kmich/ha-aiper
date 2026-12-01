@@ -217,6 +217,10 @@ SCUBA_S1_2025_MODE_MAP = {
     int(CleaningMode.WALL): "Wall",
     int(CleaningMode.SCHEDULED): "Scheduled",
 }
+# The Aiper app and the S3 cloud history both call mode 1 "Auto" (issue #59),
+# so the S3 uses that label instead of the generic Scuba "Smart". Only the
+# label changes; the S3 keeps the generic Scuba mode list.
+SCUBA_S3_MODE_LABELS = {int(CleaningMode.SMART): "Auto"}
 SURFER_DEFAULT_MODE_IDS = [0, int(CleaningMode.SMART), int(CleaningMode.SCHEDULED)]
 
 # Scuba cleaners report mode `0` while no cleaning task is active: the Scuba S3
@@ -459,6 +463,8 @@ def derive_device_profile(device: dict[str, Any]) -> DeviceProfile:
     if device.get("in_water") is not None:
         capabilities.add(Capability.IN_WATER)
     mode_map = dict(SCUBA_S1_2025_MODE_MAP) if key == SCUBA_S1_2025_MODEL else _mode_map_for_ids(family, mode_ids)
+    if key == SCUBA_S3_MODEL:
+        mode_map = {mode_id: SCUBA_S3_MODE_LABELS.get(mode_id, label) for mode_id, label in mode_map.items()}
 
     return DeviceProfile(
         family=family,

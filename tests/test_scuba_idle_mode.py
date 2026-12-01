@@ -26,7 +26,7 @@ from custom_components.aiper.state import (
 from tests.coordinator_factory import BaseFakeApi, make_coordinator
 
 SN = "SEEDSN000003"
-S3_MODE_MAP = {1: "Smart", 2: "Floor", 3: "Wall", 4: "Waterline", 5: "Scheduled"}
+S3_MODE_MAP = {1: "Auto", 2: "Floor", 3: "Wall", 4: "Waterline", 5: "Scheduled"}
 
 
 def _s3_rest(**extra: Any) -> dict[str, Any]:
@@ -67,10 +67,10 @@ def test_docked_s3_mode_zero_reads_idle_from_mqtt_machine() -> None:
 
 
 def test_cleaning_s3_keeps_its_mode_label() -> None:
-    """Real cleaning modes are unchanged while the S3 is in the water."""
+    """Real cleaning modes keep their label in the water; mode 1 reads Auto as in the app."""
     updates = normalize_machine_update(_s3_rest(), {"status": 1, "mode": 1, "in_water": 1})
 
-    assert updates["mode"].value == "Smart"
+    assert updates["mode"].value == "Auto"
     assert updates["mode"].attributes == {"code": 1}
 
 
@@ -155,7 +155,7 @@ async def test_s3_mode_select_never_offers_or_sends_idle() -> None:
     select = AiperCleaningModeSelect(coordinator, controller, SN, [0, 1, 2, 3, 4, 5], dict(S3_MODE_MAP))
 
     assert coordinator.data[SN]["mode"].value == "Idle"
-    assert select.options == ["Smart", "Floor", "Wall", "Waterline", "Scheduled"]
+    assert select.options == ["Auto", "Floor", "Wall", "Waterline", "Scheduled"]
     assert select.current_option is None
 
     for option in ("Idle", "Mode 0"):
@@ -171,7 +171,7 @@ def test_s3_shadow_idle_report_updates_sensor_and_options() -> None:
     """An MQTT shadow with mode 0 and a mode list with 0 reaches entities cleanly."""
     api = _CommandApi()
     coordinator = _s3_coordinator(api)
-    coordinator.data = {SN: {**coordinator.data[SN], "mode": EntityState("Smart", {"code": 1})}}
+    coordinator.data = {SN: {**coordinator.data[SN], "mode": EntityState("Auto", {"code": 1})}}
     coordinator.async_set_updated_data = lambda data: setattr(coordinator, "data", data)  # type: ignore[method-assign]
 
     coordinator._on_shadow_update(
