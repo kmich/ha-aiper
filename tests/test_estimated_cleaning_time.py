@@ -274,9 +274,8 @@ async def test_lifecycle_in_home_assistant_ticks_and_stops(hass) -> None:
     """Attached to HA, the sensor ticks each minute and follows coordinator updates."""
     from datetime import timedelta
 
-    from pytest_homeassistant_custom_component.common import async_fire_time_changed
-
     from tests.coordinator_factory import make_coordinator
+    from tests.ha_common import async_fire_time_changed
 
     coordinator = make_coordinator(hass=hass, data={"SN123": _normalized_device(runtime_minutes=12)})
     entity = AiperEstimatedCleaningTimeSensor(coordinator, "SN123", coordinator.data["SN123"])

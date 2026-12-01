@@ -76,9 +76,11 @@ jobs:
         with:
           enable-cache: true
       - run: uv venv --python 3.14 .venv-latest
+      # pytest-homeassistant is released in lockstep with Home Assistant, so the
+      # newest stable release pulls in the newest stable Home Assistant.
       - run: >-
           uv pip install --python .venv-latest
-          "pytest-homeassistant-custom-component>=0.13"
+          pytest-homeassistant
           pyyaml
       - run: >-
           .venv-latest/bin/python -c

@@ -13,7 +13,6 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.aiper import AiperConfigEntry, AiperRuntimeData, binary_sensor, button, select, sensor, switch
 from custom_components.aiper.api import AiperApi
@@ -22,6 +21,7 @@ from custom_components.aiper.controller import AiperDeviceController
 from custom_components.aiper.coordinator import MQTT_LIVE_STATE_TTL, AiperDataUpdateCoordinator
 from custom_components.aiper.profiles import Capability, derive_device_profile
 from custom_components.aiper.state import EntityState, normalize_device_state
+from tests.ha_common import MockConfigEntry
 
 
 @dataclass
