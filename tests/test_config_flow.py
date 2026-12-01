@@ -6,17 +6,9 @@ from collections.abc import Iterator
 from typing import Any, cast
 
 import pytest
-import pytest_homeassistant_custom_component.common
 from homeassistant import config_entries
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import (
-    MockConfigEntry,
-    MockModule,
-    mock_config_flow,
-    mock_integration,
-    mock_platform,
-)
 
 from custom_components.aiper import config_flow as aiper_config_flow
 from custom_components.aiper.api import (
@@ -37,6 +29,13 @@ from custom_components.aiper.const import (
     CONF_METADATA_REFRESH_HOURS,
     CONF_MQTT_DEBUG,
     DOMAIN,
+)
+from tests.ha_common import (
+    MockConfigEntry,
+    MockModule,
+    mock_config_flow,
+    mock_integration,
+    mock_platform,
 )
 
 
@@ -435,7 +434,7 @@ async def test_reauth_step_session_conflict_returns_form_error(
     fake_api: type[FakeAiperApi],
     aiper_flow_handler: None,
 ) -> None:
-    entry = pytest_homeassistant_custom_component.common.MockConfigEntry(
+    entry = MockConfigEntry(
         domain=DOMAIN,
         entry_id="entry-1",
         unique_id="user@example.com",
@@ -496,7 +495,7 @@ async def test_reauth_step_unknown_returns_form_error(
     aiper_flow_handler: None,
     fake_api: type[FakeAiperApi],
 ) -> None:
-    entry = pytest_homeassistant_custom_component.common.MockConfigEntry(
+    entry = MockConfigEntry(
         domain=DOMAIN,
         entry_id="entry-1",
         unique_id="user@example.com",
@@ -526,7 +525,7 @@ async def test_reauth_step_invalid_auth_returns_form_error(
     aiper_flow_handler: None,
     fake_api: type[FakeAiperApi],
 ) -> None:
-    entry = pytest_homeassistant_custom_component.common.MockConfigEntry(
+    entry = MockConfigEntry(
         domain=DOMAIN,
         entry_id="entry-1",
         unique_id="user@example.com",
@@ -556,7 +555,7 @@ async def test_reauth_step_cannot_connect_returns_form_error(
     aiper_flow_handler: None,
     fake_api: type[FakeAiperApi],
 ) -> None:
-    entry = pytest_homeassistant_custom_component.common.MockConfigEntry(
+    entry = MockConfigEntry(
         domain=DOMAIN,
         entry_id="entry-1",
         unique_id="user@example.com",
@@ -586,7 +585,7 @@ async def test_reauth_step_invalid_response_returns_form_error(
     aiper_flow_handler: None,
     fake_api: type[FakeAiperApi],
 ) -> None:
-    entry = pytest_homeassistant_custom_component.common.MockConfigEntry(
+    entry = MockConfigEntry(
         domain=DOMAIN,
         entry_id="entry-1",
         unique_id="user@example.com",

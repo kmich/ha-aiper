@@ -9,7 +9,6 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import issue_registry as ir
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components import aiper
 from custom_components.aiper.api import AiperAuthenticationError
@@ -18,6 +17,7 @@ from custom_components.aiper.repairs import (
     async_update_unknown_model_issues,
     unknown_model_issue_id,
 )
+from tests.ha_common import MockConfigEntry
 
 
 def test_unknown_model_issue_raised_and_cleared(hass: HomeAssistant) -> None:

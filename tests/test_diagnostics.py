@@ -8,7 +8,6 @@ from typing import Any, cast
 import aiohttp
 import pytest
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.aiper.api import AiperApi
 from custom_components.aiper.const import DOMAIN
@@ -16,6 +15,7 @@ from custom_components.aiper.coordinator import AiperDataUpdateCoordinator
 from custom_components.aiper.diagnostics import async_get_config_entry_diagnostics
 from custom_components.aiper.mqtt import format_transport_error
 from custom_components.aiper.state import normalize_device_state
+from tests.ha_common import MockConfigEntry
 
 
 @pytest.mark.asyncio

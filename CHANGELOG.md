@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Development and CI now test against Home Assistant 2026.12 using the official
+  `pytest-homeassistant` package, which replaces the retired
+  `pytest-homeassistant-custom-component`. The minimum supported Home Assistant
+  (2024.12) is still tested. No change to the integration's behavior.
+
 ## [2.1.0] - 2026-11-27
 
 ### Added
