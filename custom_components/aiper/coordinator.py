@@ -1234,17 +1234,21 @@ class AiperDataUpdateCoordinator(DataUpdateCoordinator[DevicesState]):
         self.api.on_learned_routes_changed = _save
 
     async def async_refresh_s1_capability_settings(self, *, publish: bool = True) -> None:
-        """Refresh verified S1 capabilities outside push-resettable REST polls.
+        """Refresh S1 (and Scuba S3 clean path) capabilities outside REST polls.
 
         The persistence, scheduling, and capability-only publication pattern is
         reusable. Query contracts remain profile-gated; only the S1 contracts
-        have been validated on hardware.
+        have been validated on hardware. The S3 clean-path read is a paced,
+        read-only REST query that is not yet verified on S3 hardware.
         """
         if not self.api.is_mqtt_connected():
             return
 
         changed = False
         for sn, device in self._devices.items():
+            if model_key(device) == SCUBA_S3_MODEL:
+                changed |= await self._async_refresh_s3_clean_path(sn, device)
+                continue
             if model_key(device) != SCUBA_S1_2025_MODEL:
                 continue
 
@@ -1280,6 +1284,28 @@ class AiperDataUpdateCoordinator(DataUpdateCoordinator[DevicesState]):
                     }
                     data[sn] = merge_device_state(data[sn], capability_updates, ignore_none=True)
             self.async_set_push_data(data)
+
+    async def _async_refresh_s3_clean_path(self, sn: str, device: RawDeviceData) -> bool:
+        """Cache a Scuba S3 clean path read from the cloud; return whether it changed.
+
+        The S3 Machine report has no cleanPath, so without this read the
+        select stays unknown until a value is picked in Home Assistant. A
+        pending clean-path command wins: a read taken before the write lands
+        must not replace the value just selected.
+        """
+        if not has_capability(device, Capability.CLEAN_PATH):
+            return False
+        try:
+            clean_path = await self.api.query_clean_path_setting(sn)
+        except Exception as err:
+            _LOGGER.debug("Clean-path query failed for %s: %s", redact_serial(sn), type(err).__name__)
+            return False
+        if clean_path not in (0, 1) or self.get_pending_command_target(sn, "clean_path") is not None:
+            return False
+        previous = self._clean_path_cache.get(sn)
+        self.set_clean_path_cache(sn, clean_path)
+        device["clean_path"] = clean_path
+        return previous != clean_path
 
     async def async_confirm_clean_path_selection(
         self,

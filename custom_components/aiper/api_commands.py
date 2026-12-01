@@ -16,7 +16,7 @@ from typing import Any
 from .api_mqtt import AiperMqttClient
 from .api_rest import AiperAuthenticationError, AiperSessionConflict
 from .const import CleaningMode, clean_path_value
-from .profiles import DeviceFamily, model_key
+from .profiles import SCUBA_S3_MODEL, DeviceFamily, model_key
 from .redaction import redact_serial
 
 _LOGGER = logging.getLogger(__name__)
@@ -44,6 +44,10 @@ CLEAN_PATH_UPDATE_PATHS = (
     "/swimming/v2/updateCleanPathSetting",
     "/swimming/v2/setCleanPathSetting",
 )
+# Scuba S3 polls the clean path, so it only uses query endpoints whose names
+# say they read. The /network/ paths are left out because the same paths are
+# also update endpoints (CLEAN_PATH_UPDATE_PATHS).
+SCUBA_S3_CLEAN_PATH_QUERY_PATHS = tuple(path for path in CLEAN_PATH_QUERY_PATHS if not path.startswith("/network/"))
 CLEAN_PATH_VALUE_KEYS = ("cleanPath", "cleanPathSetting", "clean_path_setting")
 CLEAN_PATH_AT_TEMPLATES = (
     "AT+AUTO={value}",
@@ -194,8 +198,8 @@ class AiperCommandClient(AiperMqttClient):
         return bodies
 
     @staticmethod
-    def _clean_path_value_from_payload(payload: dict[str, Any]) -> int | None:
-        """Normalize a clean-path value from known REST response shapes."""
+    def _raw_clean_path_from_payload(payload: dict[str, Any]) -> Any:
+        """Return the clean-path value from known REST response shapes, unnormalized."""
         data = payload.get("data")
         val: Any = None
         if isinstance(data, dict):
@@ -209,11 +213,40 @@ class AiperCommandClient(AiperMqttClient):
                 if isinstance(payload.get(key), (int, str)):
                     val = payload.get(key)
                     break
+        return val
 
-        return clean_path_value(val)
+    @classmethod
+    def _clean_path_value_from_payload(cls, payload: dict[str, Any]) -> int | None:
+        """Normalize a clean-path value from known REST response shapes."""
+        return clean_path_value(cls._raw_clean_path_from_payload(payload))
+
+    @classmethod
+    def _strict_clean_path_from_payload(cls, payload: dict[str, Any]) -> int | None:
+        """Return a reported 0 or 1, rejecting the -1 "not set" sentinel.
+
+        ``clean_path_value`` turns -1 into 0 for compatibility, which a poll
+        must not do: the Scuba S1's REST endpoint answers -1 regardless of the
+        real setting, so a normalized sentinel would show (and cache)
+        S-shaped for a cleaner that uses Adaptive.
+        """
+        raw = cls._raw_clean_path_from_payload(payload)
+        if isinstance(raw, bool) or raw is None:
+            return None
+        if isinstance(raw, str):
+            raw = raw.strip()
+        if raw in (-1, "-1"):
+            return None
+        value = clean_path_value(raw)
+        return value if value in (0, 1) else None
+
+    def _is_scuba_s3(self, sn: str) -> bool:
+        return model_key(self._devices.get(sn) or {}) == SCUBA_S3_MODEL
 
     async def query_clean_path_setting(self, sn: str) -> int | None:
         """Query the clean-path preference without blocking the event loop."""
+        if self._is_scuba_s3(sn):
+            return await self._query_scuba_s3_clean_path(sn)
+
         if self._is_scuba_s1_2025(sn):
             # Aiper Android 3.5.0 routes this model through its X5ProMax/X6
             # clean-path screen. That screen queries the cleaner directly with
@@ -243,6 +276,17 @@ class AiperCommandClient(AiperMqttClient):
 
         # Unverified models: discover the query contract. Kept until Scuba
         # verification proves the current backend contract.
+        sweep_payload = await self._sweep_rest(
+            sn,
+            "clean_path_query",
+            CLEAN_PATH_QUERY_PATHS,
+            await self._clean_path_query_bodies(sn),
+            accept=lambda p: self._clean_path_value_from_payload(p) is not None,
+        )
+        return self._clean_path_value_from_payload(sweep_payload) if sweep_payload else None
+
+    async def _clean_path_query_bodies(self, sn: str) -> list[dict[str, Any]]:
+        """Build query bodies with each cloud ID key first, then the sn alone."""
         equip_id = await self._equipment_id(sn)
         bodies: list[dict[str, Any]] = [{"sn": sn}]
         if equip_id is not None:
@@ -251,15 +295,27 @@ class AiperCommandClient(AiperMqttClient):
                 {"sn": sn, "equipmentId": equip_id},
                 {"sn": sn, "deviceId": equip_id},
             ]
+        return bodies
 
-        sweep_payload = await self._sweep_rest(
+    async def _query_scuba_s3_clean_path(self, sn: str) -> int | None:
+        """Read the Scuba S3 clean path for polling, or None when it is not known.
+
+        Issue 59's probe got an integer back from the legacy query sweep, but
+        the probe stored the normalized value, so a -1 sentinel cannot be ruled
+        out. This read therefore accepts only a reported 0 or 1, and only from
+        read-named endpoints. The sweep keeps its learned route and its miss
+        cooldown under a key of its own, so a hit costs one paced request per
+        poll and a full miss is not repeated for ROUTE_MISS_COOLDOWN_SECONDS.
+        Not yet verified on S3 hardware.
+        """
+        payload = await self._sweep_rest(
             sn,
-            "clean_path_query",
-            CLEAN_PATH_QUERY_PATHS,
-            bodies,
-            accept=lambda p: self._clean_path_value_from_payload(p) is not None,
+            "clean_path_read",
+            SCUBA_S3_CLEAN_PATH_QUERY_PATHS,
+            await self._clean_path_query_bodies(sn),
+            accept=lambda p: self._strict_clean_path_from_payload(p) is not None,
         )
-        return self._clean_path_value_from_payload(sweep_payload) if sweep_payload else None
+        return self._strict_clean_path_from_payload(payload) if payload else None
 
     async def update_clean_path_setting(self, sn: str, value: int) -> bool:
         """Update clean-path preference and apply it to the device asynchronously."""

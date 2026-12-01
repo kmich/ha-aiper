@@ -450,3 +450,128 @@ async def test_s1_rejects_unsupported_mode(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setattr(api, "is_mqtt_connected", lambda: True)
 
     assert await api.set_cleaning_mode("SN123", 4) is False
+
+
+def _scuba_s3_api(monkeypatch: pytest.MonkeyPatch, responses: dict[tuple[str, bool], dict[str, Any]]):
+    """API for a Scuba S3 whose backend answers the given (path, encrypted) pairs.
+
+    Every other request fails like an unknown endpoint. Returns the api and a
+    list recording every (path, body keys, encrypted) call.
+    """
+    api = _api()
+    api._devices["SN123"] = {"model": "Scuba_S3", "equipmentId": 42}
+    calls: list[tuple[str, frozenset[str], bool]] = []
+
+    def responder(encrypted: bool):
+        async def call(method: str, path: str, body: dict[str, Any]) -> dict[str, Any]:
+            assert method == "POST"
+            calls.append((path, frozenset(body), encrypted))
+            return responses.get((path, encrypted), {"code": "500", "successful": False})
+
+        return call
+
+    async def no_zone(sn: str, fn):
+        return await fn()
+
+    monkeypatch.setattr(api, "_call_encrypted", responder(True))
+    monkeypatch.setattr(api, "_call_plain", responder(False))
+    monkeypatch.setattr(api, "_call_with_zoneid", no_zone)
+    return api, calls
+
+
+_S3_GET = "/equipmentCleanPathSetting/getCleanPathSetting"
+_S3_QUERY = "/swimming/v2/queryCleanPathSetting"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("data", "expected"),
+    [
+        ({"cleanPath": 1}, 1),
+        ({"cleanPath": 0}, 0),
+        ({"cleanPathSetting": "1"}, 1),
+        ({"cleanPath": "Adaptive"}, 1),
+    ],
+)
+async def test_scuba_s3_clean_path_read_maps_reported_values(
+    monkeypatch: pytest.MonkeyPatch, data: dict[str, Any], expected: int
+) -> None:
+    """A reported 0/1 (or its label) maps to the CLEAN_PATH_MAP ids."""
+    api, calls = _scuba_s3_api(monkeypatch, {(_S3_GET, True): {"code": "200", "successful": True, "data": data}})
+
+    assert await api.query_clean_path_setting("SN123") == expected
+    assert calls == [(_S3_GET, frozenset({"sn", "id"}), True)]
+    assert api.learned_routes == {
+        "clean_path_read:scuba_s3": {"path": _S3_GET, "body_keys": ["id", "sn"], "encrypted": True}
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("sentinel", [-1, "-1", " -1 ", -1.0, True, 2, "Path 2", None])
+async def test_scuba_s3_clean_path_read_rejects_sentinel_and_unknown_values(
+    monkeypatch: pytest.MonkeyPatch, sentinel: Any
+) -> None:
+    """The S1 REST endpoint answers -1; a poll must not turn that into S-shaped."""
+    api, calls = _scuba_s3_api(
+        monkeypatch, {(_S3_GET, True): {"code": "200", "successful": True, "data": {"cleanPath": sentinel}}}
+    )
+
+    assert await api.query_clean_path_setting("SN123") is None
+    # A success without a usable value moves on to the next request.
+    assert len(calls) > 1
+    assert "clean_path_read:scuba_s3" not in api.learned_routes
+
+
+@pytest.mark.asyncio
+async def test_scuba_s3_clean_path_read_skips_sentinel_route_for_real_value(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A later endpoint that reports a real value wins over an earlier -1."""
+    api, calls = _scuba_s3_api(
+        monkeypatch,
+        {
+            (_S3_GET, True): {"code": "200", "successful": True, "data": {"cleanPath": -1}},
+            (_S3_QUERY, False): {"code": "200", "successful": True, "cleanPath": 1},
+        },
+    )
+
+    assert await api.query_clean_path_setting("SN123") == 1
+    assert calls[-1][0] == _S3_QUERY
+    assert api.learned_routes["clean_path_read:scuba_s3"]["path"] == _S3_QUERY
+
+
+@pytest.mark.asyncio
+async def test_scuba_s3_clean_path_read_never_calls_update_endpoints(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A full S3 miss touches read-named endpoints only, then backs off."""
+    from custom_components.aiper.api_commands import CLEAN_PATH_UPDATE_PATHS, SCUBA_S3_CLEAN_PATH_QUERY_PATHS
+
+    api, calls = _scuba_s3_api(monkeypatch, {})
+
+    assert await api.query_clean_path_setting("SN123") is None
+    called_paths = {path for path, _keys, _encrypted in calls}
+    assert called_paths == set(SCUBA_S3_CLEAN_PATH_QUERY_PATHS)
+    assert not called_paths & set(CLEAN_PATH_UPDATE_PATHS)
+    assert all("/network/" not in path for path in called_paths)
+    # 6 paths x 4 bodies x 2 envelopes, each paced by the REST client.
+    assert len(calls) == 48
+
+    calls.clear()
+    assert await api.query_clean_path_setting("SN123") is None
+    assert calls == []
+
+
+@pytest.mark.asyncio
+async def test_scuba_s3_clean_path_read_uses_learned_route_during_cooldown(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With a learned route, each poll costs one request even inside the cooldown."""
+    api, calls = _scuba_s3_api(
+        monkeypatch, {(_S3_QUERY, True): {"code": "200", "successful": True, "data": {"cleanPath": 0}}}
+    )
+    api.restore_learned_routes(
+        {"clean_path_read:scuba_s3": {"path": _S3_QUERY, "body_keys": ["sn"], "encrypted": True}}
+    )
+    api._route_miss_until["clean_path_read:scuba_s3"] = float("inf")
+
+    assert await api.query_clean_path_setting("SN123") == 0
+    assert calls == [(_S3_QUERY, frozenset({"sn"}), True)]

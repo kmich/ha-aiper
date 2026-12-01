@@ -320,6 +320,29 @@ Clean-path MQTT apply variants still present for non-Surfer devices:
 These are intentionally documented as legacy. They should be collapsed after
 Scuba hardware verification identifies the real current contract.
 
+### Scuba S3 clean-path read
+
+The S3 `Machine` report has no `cleanPath`. Issue #59's probe got an integer
+back from the legacy query sweep, but the probe stores the normalized value,
+and normalization turns the `-1` sentinel (which the S1's REST endpoint
+returns) into `0`. That reading therefore cannot tell S-shaped apart from
+"not set".
+
+The S3 clean path is polled on the same five-minute capability refresh as the
+S1, with a stricter contract than the legacy sweep:
+
+- only the `get*`/`query*` endpoints above; the `/network/` paths are skipped
+  because they are also update endpoints
+- only a reported `0` or `1` (or its label) is accepted; `-1` and other codes
+  leave the select unknown
+- the working variant is learned under `clean_path_read:scuba_s3`, so a hit
+  costs one paced request per refresh, and a full miss (up to 48 paced
+  requests) is not repeated for six hours
+- a pending clean-path selection from Home Assistant is not overwritten
+
+`# TODO: verify on hardware` -- which endpoint answers for the S3, and whether
+its `0`/`1` follow the S-shaped/Adaptive meaning used by the S1 and Surfer S2.
+
 ## Unknown
 
 - Whether current Scuba cloud infrastructure now accepts the same single

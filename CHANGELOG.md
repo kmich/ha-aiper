@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- The Scuba S3 **Clean path** select no longer stays unknown until a path is
+  picked in Home Assistant. Every five minutes, while MQTT is connected, the
+  integration reads the setting from Aiper's cloud using read-only query
+  endpoints. It only accepts a reported S-shaped (`0`) or Adaptive (`1`).
+  A `-1` "not set" answer keeps the select unknown instead of showing
+  S-shaped. This has not been verified on S3 hardware yet.
+  ([#86](https://github.com/kmich/ha-aiper/issues/86))
+
 ## [2.1.0] - 2026-11-27
 
 ### Added
