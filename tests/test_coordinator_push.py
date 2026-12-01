@@ -208,6 +208,137 @@ async def test_capability_refresh_skips_models_without_verified_contracts() -> N
     api.query_cleaning_mode_setting.assert_not_awaited()
 
 
+def _scuba_s3_coordinator(api: Any) -> AiperDataUpdateCoordinator:
+    """Bare coordinator for a docked Scuba S3 whose Machine report has no cleanPath."""
+    coordinator = _bare_coordinator()
+    # Representative of the issue 86 S3 Machine report while docked.
+    coordinator._devices["SN123"].update(
+        {"model": "Scuba_S3", "name": "Scuba S3", "machineStatus": 2, "mode": 0, "in_water": 0}
+    )
+    coordinator._apply_device_profile("SN123")
+    coordinator.data = {"SN123": normalize_device_state(dict(coordinator._devices["SN123"]))}
+    coordinator.api = cast(Any, api)
+    return coordinator
+
+
+class _ScubaS3Api(BaseFakeApi):
+    def __init__(self, clean_path: Any, *, mqtt: bool = True) -> None:
+        if isinstance(clean_path, Exception):
+            self.query_clean_path_setting = AsyncMock(side_effect=clean_path)
+        else:
+            self.query_clean_path_setting = AsyncMock(return_value=clean_path)
+        self.query_cleaning_mode_setting = AsyncMock(return_value=2)
+        self._mqtt = mqtt
+
+    def is_mqtt_connected(self) -> bool:
+        return self._mqtt
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("reported", "label"), [(1, "Adaptive"), (0, "S-shaped")])
+async def test_s3_capability_refresh_reads_clean_path(reported: int, label: str) -> None:
+    """The S3 select gets a current value from the read-only cloud query."""
+    api = _ScubaS3Api(reported)
+    coordinator = _scuba_s3_coordinator(api)
+    assert coordinator.data["SN123"]["clean_path"].value is None
+
+    await coordinator.async_refresh_s1_capability_settings()
+
+    api.query_clean_path_setting.assert_awaited_once_with("SN123")
+    # The S1-only AT mode query is never sent to the S3.
+    api.query_cleaning_mode_setting.assert_not_awaited()
+    assert coordinator.data["SN123"]["clean_path"].value == label
+    assert coordinator.data["SN123"]["clean_path"].attributes["code"] == reported
+    assert coordinator._clean_path_cache == {"SN123": reported}
+
+
+@pytest.mark.asyncio
+async def test_s3_capability_refresh_keeps_value_when_read_is_unknown() -> None:
+    """No usable reading (e.g. the -1 sentinel) leaves the cached choice alone."""
+    api = _ScubaS3Api(None)
+    coordinator = _scuba_s3_coordinator(api)
+    coordinator.set_clean_path_cache("SN123", 1)
+    coordinator._devices["SN123"]["clean_path"] = 1
+    before = coordinator.data
+
+    await coordinator.async_refresh_s1_capability_settings()
+
+    assert coordinator._clean_path_cache == {"SN123": 1}
+    assert coordinator.data is before
+
+
+@pytest.mark.asyncio
+async def test_s3_capability_refresh_does_not_publish_unchanged_value() -> None:
+    api = _ScubaS3Api(1)
+    coordinator = _scuba_s3_coordinator(api)
+    coordinator.set_clean_path_cache("SN123", 1)
+    before = coordinator.data
+
+    await coordinator.async_refresh_s1_capability_settings()
+
+    assert coordinator.data is before
+
+
+@pytest.mark.asyncio
+async def test_s3_capability_refresh_yields_to_pending_selection() -> None:
+    """A read taken before a Home Assistant write lands must not undo it."""
+    api = _ScubaS3Api(0)
+    coordinator = _scuba_s3_coordinator(api)
+    coordinator.set_clean_path_cache("SN123", 1)
+    coordinator.note_command_sent("SN123", "clean_path", 1)
+
+    await coordinator.async_refresh_s1_capability_settings()
+
+    assert coordinator._clean_path_cache == {"SN123": 1}
+
+
+@pytest.mark.asyncio
+async def test_s3_capability_refresh_survives_query_errors() -> None:
+    api = _ScubaS3Api(RuntimeError("cloud down"))
+    coordinator = _scuba_s3_coordinator(api)
+
+    await coordinator.async_refresh_s1_capability_settings()
+
+    assert coordinator._clean_path_cache == {}
+    assert coordinator.data["SN123"]["clean_path"].value is None
+
+
+@pytest.mark.asyncio
+async def test_s3_capability_refresh_waits_for_mqtt() -> None:
+    """The refresh keeps its MQTT gate for the S3 too."""
+    api = _ScubaS3Api(1, mqtt=False)
+    coordinator = _scuba_s3_coordinator(api)
+
+    await coordinator.async_refresh_s1_capability_settings()
+
+    api.query_clean_path_setting.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_s3_capability_refresh_skips_s3_without_clean_path_capability() -> None:
+    api = _ScubaS3Api(1)
+    coordinator = _scuba_s3_coordinator(api)
+    coordinator._devices["SN123"]["capabilities"] = []
+
+    await coordinator.async_refresh_s1_capability_settings()
+
+    api.query_clean_path_setting.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("model", ["Scuba_V3", "Scuba_P1_Pro", "Scuba_X1"])
+async def test_capability_refresh_does_not_poll_other_unverified_scuba(model: str) -> None:
+    """Only the S3 gains the clean-path poll; other legacy-sweep models stay off."""
+    api = _ScubaS3Api(1)
+    coordinator = _scuba_s3_coordinator(api)
+    coordinator._devices["SN123"]["model"] = model
+    coordinator._apply_device_profile("SN123")
+
+    await coordinator.async_refresh_s1_capability_settings()
+
+    api.query_clean_path_setting.assert_not_awaited()
+
+
 @pytest.mark.asyncio
 async def test_s1_capability_refresh_does_not_regress_live_state() -> None:
     """A capability response must not republish stale REST lifecycle fields."""
