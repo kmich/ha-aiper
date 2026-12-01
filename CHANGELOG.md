@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-01
+
 ### Changed
 
 - Development and CI now test against Home Assistant 2026.12 using the official

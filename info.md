@@ -32,6 +32,11 @@ Alternatively, follow these manual steps:
 
 ## Recent Changes
 
+### v2.2.0
+- Scuba S3: the Clean path select reads its current value from the cloud instead of staying unknown. Not yet verified on S3 hardware.
+- Scuba: the Mode sensor shows **Idle** instead of "Mode 0" when no cleaning task is active, and the cleaning-mode select never offers code 0.
+- Development and CI now test against Home Assistant 2026.12. Minimum supported Home Assistant is unchanged (2024.12).
+
 ### v1.8.1
 - Promoted to Home Assistant's **Gold** quality scale (`quality_scale: "gold"`).
 - Dynamic device discovery without reloading: devices added to the Aiper account after setup are automatically registered during coordinator polling.
