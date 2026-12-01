@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Development and CI now test against Home Assistant 2026.12 using the official
+  `pytest-homeassistant` package, which replaces the retired
+  `pytest-homeassistant-custom-component`. The minimum supported Home Assistant
+  (2024.12) is still tested. No change to the integration's behavior.
+
 ### Fixed
 
 - The Mode sensor shows **Idle** instead of "Mode 0" when a Scuba cleaner has no
