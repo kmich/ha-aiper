@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- The Mode sensor shows **Idle** instead of "Mode 0" when a Scuba cleaner has no
+  active cleaning task. The Scuba S3 reports mode code `0` on the charger
+  (Charging or Charged), and a docked Scuba S1 does the same. The raw value stays
+  available as the `code` attribute. The cleaning-mode select never offers or
+  sends code `0`, even if a device mode list contains it. Reported by
+  [@toddc1976](https://github.com/toddc1976) in
+  [#59](https://github.com/kmich/ha-aiper/issues/59) and
+  [@ConnorBarrett](https://github.com/ConnorBarrett) in
+  [#86](https://github.com/kmich/ha-aiper/issues/86). Not yet verified on S3
+  hardware.
+
 ## [2.1.0] - 2026-11-27
 
 ### Added
