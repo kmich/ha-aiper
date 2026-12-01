@@ -7,12 +7,15 @@ from typing import Any
 from .const import CLEAN_PATH_MAP, Status, mode_label, status_label, status_running, status_value
 from .device_images import device_model_image_url
 from .profiles import (
+    SCUBA_IDLE_MODE_ID,
+    SCUBA_IDLE_MODE_LABEL,
     SCUBA_S1_2025_MODEL,
     SCUBA_S3_MODEL,
     SCUBA_V3_ULTRA_MODEL,
     Capability,
     DeviceFamily,
     derive_device_profile,
+    device_family,
     model_key,
     status_semantics,
 )
@@ -117,6 +120,8 @@ def _mode_text(device: dict[str, Any], mode: int | None) -> str | None:
         mode_map = derive_device_profile(device).mode_map
     if mode not in mode_map and _has_running_control(device):
         mode_map = {**{0: "Off", 1: "Manual", 5: "Scheduled"}, **mode_map}
+    if mode not in mode_map and mode == SCUBA_IDLE_MODE_ID and device_family(device) == DeviceFamily.SCUBA:
+        return SCUBA_IDLE_MODE_LABEL
     return str(mode_map.get(mode) or mode_label(mode))
 
 
@@ -428,6 +433,9 @@ def normalize_ota_update(ota: dict[str, Any]) -> DeviceState:
 def normalize_mode_options_update(raw: RawDeviceData, payload: dict[str, Any]) -> DeviceState:
     """Translate one mode-options payload into normalized entity updates."""
     supported_ids = supported_mode_ids_from_payload(payload)
+    if device_family(raw) == DeviceFamily.SCUBA:
+        # A Scuba mode list may carry the idle code; it is never selectable.
+        supported_ids = [mode_id for mode_id in supported_ids if mode_id != SCUBA_IDLE_MODE_ID]
     if not supported_ids:
         return {}
     mode_map = raw.get("mode_map") if isinstance(raw.get("mode_map"), dict) else {}

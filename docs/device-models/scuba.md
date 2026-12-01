@@ -88,6 +88,12 @@ The Scuba mode map is currently:
 - `4`: Waterline
 - `5`: Scheduled
 
+Mode `0` is not a cleaning mode. The Scuba S3 reports it while it sits on the
+charger (status Charging or Charged, issues #59 and #86), and the S1 charging
+reconciliation below sets it too. The Mode sensor shows it as `Idle` with
+`code: 0` in its attributes, and the cleaning-mode select never offers or sends
+it, even when a device mode list contains it.
+
 Mode control uses MQTT down-channel AT commands:
 
 ```text
@@ -203,7 +209,7 @@ source last set `running` / `status` / `charging` / `mode`, and lets a REST
 value take over once the MQTT evidence for that field is older than two polling
 intervals; this applies to every model. For the S1 specifically, a fresh REST
 charging status supersedes the stale MQTT report immediately (without waiting
-out that window) and also implies Dry, Not running, Mode 0, and zero current
+out that window) and also implies Dry, Not running, mode Idle (code 0), and zero current
 cleaning runtime. A recent MQTT report that still shows Cleaning keeps MQTT
 authoritative for that poll.
 
