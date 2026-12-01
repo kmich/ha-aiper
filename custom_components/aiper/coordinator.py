@@ -86,6 +86,15 @@ LEARNED_ROUTES_STORE_VERSION = 1
 CLEANING_SESSIONS_STORE_VERSION = 1
 # Newest REST history rows offered to the session ledger on each metadata refresh.
 SESSION_HISTORY_ROWS = 5
+# A Scuba S3 is offline under water for its whole run and only uploads the run
+# record once it reaches Wi-Fi again (issue #59). When it comes back online, or
+# is seen to stop running, its cloud history and schedule are re-read on up to
+# this many REST polls, stopping early once a new record appears.
+S3_HISTORY_REREAD_POLLS = 3
+# A reconnect only counts after the S3 was seen offline at least this long. A
+# run or a sleep lasts far longer, while a REST device list and MQTT NetStat
+# that disagree about `online` would otherwise reopen a window on every poll.
+S3_MIN_OFFLINE = timedelta(minutes=10)
 # Coalesce clean-path cache writes (seconds).
 CLEAN_PATH_SAVE_DELAY = 5
 
@@ -142,6 +151,10 @@ class AiperDataUpdateCoordinator(DataUpdateCoordinator[DevicesState]):
         self._devices: dict[str, RawDeviceData] = {}
         self._last_metadata_fetch: dict[str, datetime] = {}
         self._history_cache: dict[str, dict[str, Any]] = {}
+        # Scuba S3 serial -> (polls left, history marker when the window opened).
+        self._s3_history_rereads: dict[str, tuple[int, Any]] = {}
+        # Scuba S3 serial -> when it was last seen going offline.
+        self._s3_offline_since: dict[str, datetime] = {}
         self._consumables_cache: dict[str, list[dict[str, Any]]] = {}
         self._clean_path_cache: dict[str, int] = {}
         self._clean_path_store: Store[dict[str, int]] | None = (
@@ -424,6 +437,59 @@ class AiperDataUpdateCoordinator(DataUpdateCoordinator[DevicesState]):
         # previously fetched history with the empty legacy response.
         return bool(self._history_cache.get(sn, {}).get("scuba_s3"))
 
+    def _s3_history_marker(self, sn: str) -> tuple[Any, Any]:
+        """Return the run count and newest run start of the cached history."""
+        history = self._history_cache.get(sn) or {}
+        records = history.get("records") or []
+        newest = records[0] if records else None
+        return history.get("total_count"), newest.get("start") if isinstance(newest, dict) else None
+
+    def _note_s3_run_boundary(self, sn: str, previous: DeviceState | None, updated: DeviceState) -> None:
+        """Open a short history re-read window when a Scuba S3 resurfaces or stops.
+
+        A window that is already open is left alone, so repeated reconnects
+        never stack extra cloud reads. A reconnect counts only after at least
+        ``S3_MIN_OFFLINE`` offline; an offline spell that started before Home
+        Assistant saw it (for example at startup) counts as long enough.
+        """
+        if previous is None or model_key(self._devices.get(sn, {})) != SCUBA_S3_MODEL:
+            return
+
+        def _value(state: DeviceState, key: str) -> Any:
+            entity = state.get(key)
+            return entity.value if entity is not None else None
+
+        now = dt_util.utcnow()
+        was_online, is_online = _value(previous, "online"), _value(updated, "online")
+        if is_online is False and was_online is not False:
+            self._s3_offline_since[sn] = now
+            return
+        resurfaced = False
+        if was_online is False and is_online is True:
+            offline_since = self._s3_offline_since.pop(sn, None)
+            resurfaced = offline_since is None or now - offline_since >= S3_MIN_OFFLINE
+        stopped = _value(previous, "running") is True and _value(updated, "running") is False
+        if (resurfaced or stopped) and sn not in self._s3_history_rereads:
+            self._s3_history_rereads[sn] = (S3_HISTORY_REREAD_POLLS, self._s3_history_marker(sn))
+            _LOGGER.debug(
+                "Scuba S3 %s %s; re-reading cloud history",
+                redact_serial(sn),
+                "back online" if resurfaced else "stopped running",
+            )
+
+    async def _async_reread_s3_history(self, sn: str, *, already_read: bool) -> None:
+        """Spend one poll of an open S3 history window; close it on a new record."""
+        window = self._s3_history_rereads.get(sn)
+        if window is None:
+            return
+        polls_left, marker = window
+        if not already_read:
+            await self._async_refresh_scuba_s3_metadata(sn)
+        if polls_left <= 1 or self._s3_history_marker(sn) != marker:
+            del self._s3_history_rereads[sn]
+        else:
+            self._s3_history_rereads[sn] = (polls_left - 1, marker)
+
     async def _async_update_data(self) -> DevicesState:
         """Fetch data from API."""
         try:
@@ -581,6 +647,9 @@ class AiperDataUpdateCoordinator(DataUpdateCoordinator[DevicesState]):
                         self._consumables_cache[sn] = cons_list
                     self._last_metadata_fetch[sn] = now
 
+                if model_key(self._devices[sn]) == SCUBA_S3_MODEL:
+                    await self._async_reread_s3_history(sn, already_read=metadata_due)
+
                 hist = self._history_cache.get(sn) or {}
                 total_hours = hist.get("total_hours")
                 records = hist.get("records") or []
@@ -663,6 +732,7 @@ class AiperDataUpdateCoordinator(DataUpdateCoordinator[DevicesState]):
                         else:
                             normalized.pop(key, None)
                     result[sn] = merge_device_state(current, normalized, ignore_none=True)
+                    self._note_s3_run_boundary(sn, current, result[sn])
                 else:
                     self._record_live_field_sources(sn, "rest", rest_live_fields.get(sn, set()), observed_at=now)
                     result[sn] = normalized
@@ -739,6 +809,7 @@ class AiperDataUpdateCoordinator(DataUpdateCoordinator[DevicesState]):
                 current = normalize_device_state(self._devices.get(sn, {}))
             new_data: DevicesState = dict(self.data or {})
             new_data[sn] = merge_device_state(current, updates)
+            self._note_s3_run_boundary(sn, current, new_data[sn])
             self.async_set_push_data(new_data)
 
         def _cache_clean_path(update: DeviceState) -> None:

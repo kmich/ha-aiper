@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -209,3 +209,140 @@ async def test_schedule_sensor_uses_device_timezone(hass: HomeAssistant, monkeyp
     schedule = _entity_by_key(await _setup_platform(sensor, hass, entry), "next_scheduled_clean")
     assert schedule.native_value == datetime(2026, 11, 28, 7, tzinfo=ZONE)
     assert schedule.extra_state_attributes["duration_minutes"] == 60
+
+
+class _ResurfacingApi(_CloudApi):
+    """S3 double whose online flag and history page reads the test controls."""
+
+    def __init__(self, model: str = "Scuba_S3") -> None:
+        super().__init__()
+        self.model = model
+        self.online = False
+        self.page_reads = 0
+
+    async def get_devices(self) -> list[dict[str, Any]]:
+        return [{"sn": SN, "name": "Robot", "model": self.model, "online": self.online}]
+
+    async def get_scuba_s3_history_page(self, sn: str) -> dict[str, Any]:
+        self.page_reads += 1
+        return await super().get_scuba_s3_history_page(sn)
+
+
+def _new_run_page() -> dict[str, Any]:
+    newer = START_STAMP + 24 * 3600 * 1000
+    rows = [
+        {"utcStartTimeStamp": newer, "cleanTime": 186 * 60, "taskType": 1},
+        {"utcStartTimeStamp": START_STAMP, "cleanTime": 65 * 60, "taskType": 2},
+    ]
+    return {"code": 0, "data": {"list": rows, "total": 4}}
+
+
+async def _poll(coordinator: Any) -> None:
+    coordinator.data = await coordinator._async_update_data()
+
+
+async def test_s3_back_online_by_rest_rereads_history_until_a_new_run(hass: HomeAssistant) -> None:
+    """Issue #59: the run record lands once the S3 reaches Wi-Fi, long before 24 h."""
+    api = _ResurfacingApi()
+    coordinator = make_coordinator(api, hass=hass)
+    await _poll(coordinator)
+    assert api.page_reads == 1
+
+    api.online = True
+    await _poll(coordinator)  # The reconnect is seen here and opens the window.
+    assert api.page_reads == 1
+
+    await _poll(coordinator)  # The cloud has no new record yet.
+    assert api.page_reads == 2
+    assert coordinator.data[SN]["total_cleanings"].value == 3
+
+    api.page = _new_run_page()
+    await _poll(coordinator)
+    assert api.page_reads == 3
+    assert coordinator.data[SN]["total_cleanings"].value == 4
+    assert coordinator.data[SN]["last_cleaning_mode"].value == "Auto"
+    assert coordinator.data[SN]["last_cleaning_duration"].value == 186
+
+    await _poll(coordinator)  # A new record closed the window early.
+    assert api.page_reads == 3
+
+
+async def test_s3_mqtt_reconnect_window_is_bounded_and_never_stacks(hass: HomeAssistant) -> None:
+    """A NetStat reconnect opens one window of three reads; a second one adds none."""
+    api = _ResurfacingApi()
+    coordinator = make_coordinator(api, hass=hass)
+    await _poll(coordinator)
+
+    coordinator._on_shadow_update(SN, {"type": "NetStat", "data": {"online": 1}})
+    for _ in range(2):
+        await _poll(coordinator)
+        coordinator._on_shadow_update(SN, {"type": "NetStat", "data": {"online": 0}})
+        coordinator._on_shadow_update(SN, {"type": "NetStat", "data": {"online": 1}})
+    await _poll(coordinator)
+    assert api.page_reads == 4
+
+    await _poll(coordinator)
+    assert api.page_reads == 4
+
+
+async def test_s3_seen_to_stop_running_rereads_history(hass: HomeAssistant) -> None:
+    """A run end observed over MQTT also triggers the re-read."""
+    api = _ResurfacingApi()
+    api.online = True
+    coordinator = make_coordinator(api, hass=hass)
+    await _poll(coordinator)
+
+    coordinator._on_shadow_update(SN, {"type": "Machine", "data": {"status": 1, "mode": 1, "in_water": 1}})
+    assert coordinator.data[SN]["running"].value is True
+    await _poll(coordinator)
+    assert api.page_reads == 1
+
+    coordinator._on_shadow_update(SN, {"type": "Machine", "data": {"status": 2, "mode": 0, "in_water": 0}})
+    assert coordinator.data[SN]["running"].value is False
+    await _poll(coordinator)
+    assert api.page_reads == 2
+
+
+async def test_metadata_refresh_counts_as_a_window_read(hass: HomeAssistant) -> None:
+    """When the daily refresh is due anyway, the window does not read twice."""
+    api = _ResurfacingApi()
+    coordinator = make_coordinator(api, hass=hass)
+    await _poll(coordinator)
+    api.online = True
+    await _poll(coordinator)
+
+    coordinator._last_metadata_fetch.clear()
+    await _poll(coordinator)
+    assert api.page_reads == 2
+
+
+async def test_other_models_never_open_a_history_window(hass: HomeAssistant) -> None:
+    """Only the S3 re-reads history on reconnect."""
+    api = _ResurfacingApi(model="Scuba_X1")
+    coordinator = make_coordinator(api, hass=hass)
+    await _poll(coordinator)
+    api.online = True
+    await _poll(coordinator)
+    await _poll(coordinator)
+    assert coordinator._s3_history_rereads == {}
+    assert api.page_reads == 0
+
+
+async def test_rest_and_mqtt_online_disagreement_stays_bounded(hass: HomeAssistant) -> None:
+    """REST says offline while NetStat says online: one window, not one per poll."""
+    api = _ResurfacingApi()
+    coordinator = make_coordinator(api, hass=hass)
+    await _poll(coordinator)
+
+    coordinator._on_shadow_update(SN, {"type": "NetStat", "data": {"online": 1}})
+    for _ in range(6):
+        await _poll(coordinator)
+        coordinator._on_shadow_update(SN, {"type": "NetStat", "data": {"online": 1}})
+    assert api.page_reads == 4
+
+    # A real offline spell of ten minutes or more opens a new window.
+    await _poll(coordinator)
+    coordinator._s3_offline_since[SN] -= timedelta(minutes=10)
+    coordinator._on_shadow_update(SN, {"type": "NetStat", "data": {"online": 1}})
+    await _poll(coordinator)
+    assert api.page_reads == 5
