@@ -13,7 +13,7 @@ dev = [
     "pyright>=1.1.409",
     "pytest",
     "pytest-cov",
-    "pytest-homeassistant-custom-component",
+    "pytest-homeassistant>=2026.12.0b3",
     "pyyaml",
     "ruff",
     "types-PyYAML",
@@ -25,7 +25,9 @@ packages = []
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-addopts = "-ra"
+# Let Home Assistant install its httpx alias before respx is imported
+# (pytest-homeassistant guidance; harmless where respx is absent).
+addopts = "-ra -p no:respx"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 

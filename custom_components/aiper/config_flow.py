@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import aiohttp
-import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant, callback
@@ -26,6 +25,14 @@ from .const import (
     DEFAULT_METADATA_REFRESH_HOURS,
     DOMAIN,
 )
+
+if TYPE_CHECKING:
+    # Home Assistant 2026.9+ types flow schemas as probatio, a voluptuous-compatible
+    # library, and aliases ``voluptuous`` to it at startup. Importing voluptuous at
+    # runtime keeps the minimum supported Home Assistant working.
+    import probatio as vol
+else:
+    import voluptuous as vol
 
 try:
     from homeassistant.config_entries import OptionsFlowWithReload

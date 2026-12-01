@@ -15,7 +15,6 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components import aiper
 from custom_components.aiper import AiperRuntimeData
@@ -27,6 +26,7 @@ from custom_components.aiper.const import CONF_METADATA_REFRESH_HOURS, DOMAIN
 from custom_components.aiper.controller import AiperDeviceController
 from custom_components.aiper.coordinator import AiperDataUpdateCoordinator
 from tests.coordinator_factory import BaseFakeApi
+from tests.ha_common import MockConfigEntry
 
 
 @dataclass
@@ -452,9 +452,9 @@ async def test_setup_with_mqtt_debug_and_s1_capability_refresh(
     from datetime import timedelta
 
     from homeassistant.util import dt as dt_util
-    from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
     from custom_components.aiper.api import AWS_CREDENTIALS_TTL_DEBUG_SECONDS
+    from tests.ha_common import async_fire_time_changed
 
     class S1Api(FakeApi):
         mqtt_debug = False

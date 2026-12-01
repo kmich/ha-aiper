@@ -109,6 +109,10 @@ class AiperCleaningModeSelect(AiperSelectBase):
         options: list[str] = []
         for mid in supported_mode_ids:
             mid_int = int(mid)
+            if mid_int == 0 and mid_int not in clean_map:
+                # Code 0 is a selectable option only where the model's map
+                # names it (Surfer "Off"); on Scuba it is the idle report.
+                continue
             label = clean_map.get(mid_int) or mode_label(mid_int)
             if label and label not in options:
                 mode_ids.append(mid_int)

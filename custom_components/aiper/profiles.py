@@ -219,6 +219,13 @@ SCUBA_S1_2025_MODE_MAP = {
 }
 SURFER_DEFAULT_MODE_IDS = [0, int(CleaningMode.SMART), int(CleaningMode.SCHEDULED)]
 
+# Scuba cleaners report mode `0` while no cleaning task is active: the Scuba S3
+# on the charger (status Charging or Charged, issues #59 and #86) and the S1
+# once charging reconciliation applies. It is a state, not a cleaning mode the
+# robot accepts, so it is shown as "Idle" and never offered by the mode select.
+SCUBA_IDLE_MODE_ID = 0
+SCUBA_IDLE_MODE_LABEL = "Idle"
+
 
 @dataclass(frozen=True, kw_only=True)
 class DeviceProfile:
@@ -396,6 +403,8 @@ def derive_device_profile(device: dict[str, Any]) -> DeviceProfile:
     family = device_family(device)
     supported = device.get("supported_mode_ids")
     mode_ids = [int(mode_id) for mode_id in supported] if isinstance(supported, list) else []
+    if family == DeviceFamily.SCUBA:
+        mode_ids = [mode_id for mode_id in mode_ids if mode_id != SCUBA_IDLE_MODE_ID]
     if not mode_ids:
         if family == DeviceFamily.SCUBA:
             mode_ids = list(SCUBA_DEFAULT_MODE_IDS)

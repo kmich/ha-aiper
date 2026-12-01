@@ -2,8 +2,25 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Development and CI now test against Home Assistant 2026.12 using the official
+  `pytest-homeassistant` package, which replaces the retired
+  `pytest-homeassistant-custom-component`. The minimum supported Home Assistant
+  (2024.12) is still tested. No change to the integration's behavior.
+
 ### Fixed
 
+- The Mode sensor shows **Idle** instead of "Mode 0" when a Scuba cleaner has no
+  active cleaning task. The Scuba S3 reports mode code `0` on the charger
+  (Charging or Charged), and a docked Scuba S1 does the same. The raw value stays
+  available as the `code` attribute. The cleaning-mode select never offers or
+  sends code `0`, even if a device mode list contains it. Reported by
+  [@toddc1976](https://github.com/toddc1976) in
+  [#59](https://github.com/kmich/ha-aiper/issues/59) and
+  [@ConnorBarrett](https://github.com/ConnorBarrett) in
+  [#86](https://github.com/kmich/ha-aiper/issues/86). Not yet verified on S3
+  hardware.
 - The Scuba S3 **Clean path** select no longer stays unknown until a path is
   picked in Home Assistant. Every five minutes, while MQTT is connected, the
   integration reads the setting from Aiper's cloud using read-only query

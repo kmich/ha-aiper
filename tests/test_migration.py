@@ -6,10 +6,10 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.aiper import async_migrate_entry
 from custom_components.aiper.const import DOMAIN
+from tests.ha_common import MockConfigEntry
 
 
 def _entry(unique_id: str, username: str, entry_id: str = "entry-1") -> MockConfigEntry:
