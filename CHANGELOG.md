@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [2.2.1] - 2026-12-01
+
 ### Fixed
 
 - The Scuba S3 Mode sensor and cleaning-mode select call mode `1` **Auto**,
