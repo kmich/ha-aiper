@@ -94,8 +94,24 @@ def test_scuba_s3_reports_charged_on_status_3() -> None:
     assert state["running"].value is False
 
 
+def test_scuba_s3_powering_off_status() -> None:
+    """REST and MQTT expose the S3 shutdown transition with its original code."""
+    device = {"model": "Scuba_S3"}
+    for state in (
+        normalize_device_state({**device, "machineStatus": 11}),
+        normalize_machine_update(device, {"status": 11}),
+    ):
+        assert state["status"].value == "Powering off"
+        assert state["status"].attributes == {"code": 11}
+        assert state["running"].value is False
+        assert state["charging"].value is False
+
+    other = normalize_device_state({"model": "Scuba_X1", "machineStatus": 11})
+    assert other["status"].value == "Status 11"
+
+
 def test_scuba_s3_cleaning_status_is_unchanged() -> None:
-    """Only codes 2 and 3 differ on the S3; cleaning stays code 1."""
+    """The S3 reports cleaning as code 1."""
     state = normalize_device_state({"model": "Scuba_S3", "machineStatus": 1})
 
     assert state["status"].value == "Cleaning"

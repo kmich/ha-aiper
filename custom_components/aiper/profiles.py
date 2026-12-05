@@ -267,6 +267,7 @@ SCUBA_S3_STATUS_SEMANTICS = StatusSemantics(
     labels={
         int(Status.RETURNING): "Charging",
         int(Status.CHARGING): "Charged",
+        11: "Powering off",  # Reported just before automatic power-off on the S3 (#59).
     },
     charging=frozenset({int(Status.RETURNING), int(Status.CHARGING)}),
     running=frozenset({int(Status.CLEANING)}),
