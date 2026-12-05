@@ -48,16 +48,28 @@ count, and the saved schedule. Home Assistant displays **Scheduled** when a
 history record identifies a scheduled run and omits cleaning-area details.
 In this case the owner reported **Floor** in the app. [Live capture](https://github.com/kmich/ha-aiper/issues/59#issuecomment-7203015536)
 
-The S3 is offline under water for its whole run and uploads the run record once
-it reaches Wi-Fi again. The owner's report showed that a new run only appeared
-after pressing **Refresh metadata**, since history otherwise refreshes with the
-daily metadata. When an S3 comes back online, or is seen to stop running, Home
+The S3 is offline under water and can upload a completed run once it reaches
+Wi-Fi again. When an S3 comes back online, or is seen to stop running, Home
 Assistant now re-reads its cloud history and schedule on up to three REST polls
 and stops once a new run appears. A reconnect while a re-read is already
 pending adds no extra reads, and a reconnect only counts after at least ten
 minutes offline, so a REST device list and MQTT NetStat that briefly disagree
 about `online` cannot trigger repeated reads. The S3 also drops offline while asleep on the
 charger, so each wake costs at most three history reads.
+
+On v2.2.1, the owner verified that **Next scheduled clean** advanced from
+Thursday to Saturday four minutes after the scheduled start. Thursday's run
+appeared in Home Assistant about three minutes after power-on, without a manual
+refresh. On Saturday the owner saw the cleaner run, but Aiper's app still
+showed the task in progress and both histories still ended with Thursday's run.
+[Thursday report](https://github.com/kmich/ha-aiper/issues/59#issuecomment-7392552666)
+and [Saturday report](https://github.com/kmich/ha-aiper/issues/59#issuecomment-7432102400)
+
+The owner also observed **Auto** after power-on and **Idle** on the charger
+while Status showed **Charging**. With the cleaner out of the water, status
+`11` appeared 23–24 seconds before it went offline during automatic shutdown
+on two occasions. The S3 Status sensor labels this transition **Powering off**.
+[Owner's confirmation](https://github.com/kmich/ha-aiper/issues/59#issuecomment-7432102400)
 
 ### Scuba S3 device health
 

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- The Scuba S3 Status sensor now shows **Powering off** when the cleaner
+  reports code `11` before automatic shutdown. [#59](https://github.com/kmich/ha-aiper/issues/59)
+
 ## [2.2.1] - 2026-12-01
 
 ### Fixed
