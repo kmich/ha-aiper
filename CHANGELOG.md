@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [2.2.2] - 2026-12-05
+
 ### Fixed
 
 - The Scuba S3 Status sensor now shows **Powering off** when the cleaner
