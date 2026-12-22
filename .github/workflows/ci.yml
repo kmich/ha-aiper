@@ -78,9 +78,12 @@ jobs:
       - run: uv venv --python 3.14 .venv-latest
       # pytest-homeassistant is released in lockstep with Home Assistant, so the
       # newest stable release pulls in the newest stable Home Assistant.
+      # pytest-homeassistant 2026.12.3 patches habluetooth.util.recover_adapter.
+      # Keep the working dev-lock version until the fixture supports newer releases.
       - run: >-
           uv pip install --python .venv-latest
           pytest-homeassistant
+          "habluetooth==6.1.0"
           pyyaml
       - run: >-
           .venv-latest/bin/python -c
