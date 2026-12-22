@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [2.2.3] - 2026-12-22
+
 ### Fixed
 
 - The Scuba S1 Pro now shows **Charging** below 100% and **Charged** at 100%
