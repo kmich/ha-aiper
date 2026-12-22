@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from custom_components.aiper.const import status_label, status_running, status_value
 from custom_components.aiper.state import normalize_device_state, normalize_machine_update
 
@@ -138,6 +140,30 @@ def test_scuba_s1_reports_charging_on_status_2() -> None:
     assert state["status"].attributes == {"code": 2}
     assert state["charging"].value is True
     assert state["running"].value is False
+
+
+@pytest.mark.parametrize(
+    ("battery", "label", "charging"),
+    [(75, "Charging", True), (100, "Charged", False), (None, "Docked", None), (255, "Docked", None)],
+)
+def test_scuba_s1_pro_docked_state(battery: int | None, label: str, charging: bool | None) -> None:
+    """The S1 Pro reports code 2 across both docked captures in issue #92."""
+    state = normalize_device_state({"deviceModel": "Scuba_S1_Pro", "machineStatus": 2, "battLevel": battery})
+    assert state["status"].value == label
+    assert state["status"].attributes == {"code": 2}
+    assert state["charging"].value is charging
+    assert state["running"].value is False
+
+
+def test_scuba_s1_pro_offline_states_preserve_reported_status_evidence() -> None:
+    """An offline mode selection doesn't prove the cleaner is running."""
+    device = {"model": "Scuba_S1_Pro", "battLevel": 100, "online": False, "mode": 1}
+    docked = normalize_device_state({**device, "machineStatus": 2})
+    idle = normalize_device_state({**device, "machineStatus": 0})
+    cleaning = normalize_device_state({**device, "machineStatus": 1})
+    assert (docked["status"].value, docked["charging"].value) == ("Offline", False)
+    assert (idle["status"].value, idle["running"].value) == ("Offline", False)
+    assert (cleaning["status"].value, cleaning["running"].value) == ("Cleaning", True)
 
 
 def test_scuba_s1_reports_low_battery_terminal_state_as_parked() -> None:

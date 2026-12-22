@@ -1420,6 +1420,38 @@ async def test_s1_forced_charging_preserves_fresh_mqtt_battery_over_cached_rest(
 
 
 @pytest.mark.asyncio
+async def test_scuba_s1_pro_dock_state_follows_merged_battery(hass: HomeAssistant) -> None:
+    """Partial MQTT and REST reports update charging without a new status code."""
+    raw = {"sn": "S1PRO", "model": "Scuba_S1_Pro", "machineStatus": 0, "online": True}
+
+    class Api(BaseFakeApi):
+        async def get_devices(self) -> list[dict[str, Any]]:
+            return [{"sn": "S1PRO", "battLevel": 100}]
+
+    coordinator = make_coordinator(Api(), hass=hass, _devices={"S1PRO": dict(raw)})
+    coordinator._last_metadata_fetch = {"S1PRO": dt_util.utcnow()}
+    coordinator.data = {"S1PRO": normalize_device_state(raw)}
+
+    coordinator._on_shadow_update("S1PRO", {"Machine": {"status": 2, "cap": 75}})
+    charging = coordinator.data["S1PRO"]
+    assert charging["status"].value == "Charging"
+    assert charging["charging"].value is True
+    assert charging["running"].value is False
+
+    coordinator._on_shadow_update("S1PRO", {"Machine": {"cap": 100}})
+    assert coordinator.data["S1PRO"]["status"].value == "Charged"
+    assert coordinator.data["S1PRO"]["charging"].value is False
+
+    coordinator._on_shadow_update("S1PRO", {"Machine": {"cap": 99}})
+    coordinator._live_field_sources["S1PRO"]["battery"]["observed_at"] = dt_util.utcnow() - timedelta(minutes=20)
+    charged = (await coordinator._async_update_data())["S1PRO"]
+    assert charged["status"].value == "Charged"
+    assert charged["status"].attributes == {"code": 2}
+    assert charged["charging"].value is False
+    assert charged["running"].value is False
+
+
+@pytest.mark.asyncio
 async def test_s3_status_only_charging_push_resets_runtime_and_survives_poll(hass: HomeAssistant) -> None:
     """An S3 status-only MQTT charging update resets runtime across subsequent REST polls."""
     raw = {"sn": "S3DEV", "model": "Scuba_S3", "machineStatus": 1, "runTime": 30, "battLevel": 80}

@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- The Scuba S1 Pro now shows **Charging** below 100% and **Charged** at 100%
+  when it reports dock status `2`. **Running** is off in both cases. When the
+  battery level is unavailable, the status shows **Docked**.
+  [#92](https://github.com/kmich/ha-aiper/issues/92)
+
 ## [2.2.2] - 2026-12-05
 
 ### Fixed

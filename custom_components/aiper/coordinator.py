@@ -69,6 +69,7 @@ from .state import (
     normalize_w2_lifetime_update,
     normalize_w2_sensor_status_update,
     normalize_w2_wqs_update,
+    reconcile_scuba_s1_pro_dock_state,
     supported_mode_ids_from_payload,
 )
 from .state_common import _coerce_bool
@@ -732,6 +733,7 @@ class AiperDataUpdateCoordinator(DataUpdateCoordinator[DevicesState]):
                         else:
                             normalized.pop(key, None)
                     result[sn] = merge_device_state(current, normalized, ignore_none=True)
+                    reconcile_scuba_s1_pro_dock_state(device, result[sn])
                     self._note_s3_run_boundary(sn, current, result[sn])
                 else:
                     self._record_live_field_sources(sn, "rest", rest_live_fields.get(sn, set()), observed_at=now)
@@ -804,11 +806,13 @@ class AiperDataUpdateCoordinator(DataUpdateCoordinator[DevicesState]):
         def _publish_updates(updates: DeviceState) -> None:
             if not updates:
                 return
+            device = self._devices.get(sn, {})
             current = (self.data or {}).get(sn) if self.data else None
             if current is None:
-                current = normalize_device_state(self._devices.get(sn, {}))
+                current = normalize_device_state(device)
             new_data: DevicesState = dict(self.data or {})
             new_data[sn] = merge_device_state(current, updates)
+            reconcile_scuba_s1_pro_dock_state(device, new_data[sn])
             self._note_s3_run_boundary(sn, current, new_data[sn])
             self.async_set_push_data(new_data)
 

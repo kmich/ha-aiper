@@ -58,6 +58,7 @@ class Capability(StrEnum):
 SURFER_MODEL_MARKERS = (DeviceFamily.SURFER.value,)
 SHARK_MODEL_MARKERS = (DeviceFamily.SHARK.value,)
 SCUBA_S1_2025_MODEL = "scuba_s1_2025"
+SCUBA_S1_PRO_MODEL = "scuba_s1_pro"
 SCUBA_S3_MODEL = "scuba_s3"
 SCUBA_P1_PRO_MODEL = "scuba_p1_pro"
 SCUBA_V3_MODEL = "scuba_v3"
@@ -286,6 +287,14 @@ SCUBA_S1_2025_STATUS_SEMANTICS = StatusSemantics(
     running=frozenset({int(Status.CLEANING)}),
 )
 
+# Issue #92 captured status 2 while charging and while fully charged on the
+# Scuba S1 Pro (main V1.1.2). Battery level is a proxy for charging while docked.
+SCUBA_S1_PRO_STATUS_SEMANTICS = StatusSemantics(
+    labels={int(Status.RETURNING): "Docked"},
+    charging=frozenset({int(Status.CHARGING)}),
+    running=frozenset({int(Status.CLEANING)}),
+)
+
 # Scuba V3 (SOC firmware V1.0.4.0). Two independent field reports (issues #38 and
 # #49) show the same S3-style deviation: `status: 2` for the whole charge, then
 # `3` once the battery reaches 100%. Issue #38 cross-checks this against a
@@ -321,6 +330,7 @@ SCUBA_V3_ULTRA_STATUS_SEMANTICS = StatusSemantics(
 
 MODEL_STATUS_SEMANTICS: dict[str, StatusSemantics] = {
     SCUBA_S1_2025_MODEL: SCUBA_S1_2025_STATUS_SEMANTICS,
+    SCUBA_S1_PRO_MODEL: SCUBA_S1_PRO_STATUS_SEMANTICS,
     SCUBA_S3_MODEL: SCUBA_S3_STATUS_SEMANTICS,
     SCUBA_V3_MODEL: SCUBA_V3_STATUS_SEMANTICS,
     SCUBA_V3_ULTRA_MODEL: SCUBA_V3_ULTRA_STATUS_SEMANTICS,

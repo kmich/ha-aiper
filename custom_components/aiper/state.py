@@ -10,6 +10,7 @@ from .profiles import (
     SCUBA_IDLE_MODE_ID,
     SCUBA_IDLE_MODE_LABEL,
     SCUBA_S1_2025_MODEL,
+    SCUBA_S1_PRO_MODEL,
     SCUBA_S3_MODEL,
     SCUBA_V3_ULTRA_MODEL,
     Capability,
@@ -266,6 +267,27 @@ def _cleaner_charging(device: dict[str, Any], status_code: int | None) -> bool |
     if semantics is not None:
         return status_code in semantics.charging
     return status_code == int(Status.CHARGING)
+
+
+def reconcile_scuba_s1_pro_dock_state(device: RawDeviceData, state: DeviceState) -> None:
+    """Use the selected battery reading to resolve the S1 Pro's docked state."""
+    if model_key(device) != SCUBA_S1_PRO_MODEL:
+        return
+    status = state.get("status")
+    if status is None or status.attributes.get("code") != Status.RETURNING:
+        return
+
+    battery = _coerce_float(_state_value(state, "battery"))
+    if battery is None or not 0 <= battery <= 100:
+        label = "Docked"
+        charging = None
+    else:
+        charging = battery < 100
+        label = "Charging" if charging else "Charged"
+
+    if status.value != "Offline":
+        state["status"] = EntityState(label, status.attributes)
+    state["charging"] = EntityState(charging)
 
 
 def supported_mode_ids_from_payload(payload: dict[str, Any]) -> list[int]:
@@ -605,6 +627,7 @@ def normalize_device_state(raw: RawDeviceData) -> DeviceState:
     )
 
     state["battery"] = EntityState(raw.get("battLevel"))
+    reconcile_scuba_s1_pro_dock_state(raw, state)
     state["temperature"] = EntityState(raw.get("temp"))
     runtime = _current_runtime_to_hours(raw, raw.get("runTime"), running)
     state["runtime"] = EntityState(runtime)
