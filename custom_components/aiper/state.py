@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
 from typing import Any
 
 from .const import CLEAN_PATH_MAP, Status, mode_label, status_label, status_running, status_value
@@ -84,6 +85,10 @@ from .w2_state import (
 )
 
 _MINUTE_RUNTIME_MODELS = (SCUBA_S1_2025_MODEL, SCUBA_S3_MODEL)
+# How long an S1 Pro's last report before going offline may stand for a clean.
+# A judgement call, not a measured limit: issue #92 averages 156 minutes over 20
+# cleans, and a cleaner that stops under water cannot report that it finished.
+S1_PRO_MAX_SUBMERGED_CLEAN = timedelta(hours=4)
 
 
 def _runtime_to_hours(device: RawDeviceData, value: Any, *, key: str | None = None) -> float | None:
@@ -288,6 +293,45 @@ def reconcile_scuba_s1_pro_dock_state(device: RawDeviceData, state: DeviceState)
     if status.value != "Offline":
         state["status"] = EntityState(label, status.attributes)
     state["charging"] = EntityState(charging)
+
+
+def reconcile_scuba_s1_pro_submerged_state(device: RawDeviceData, state: DeviceState, now: datetime) -> None:
+    """Infer an S1 Pro clean from its last report before Wi-Fi drops under water.
+
+    Issue #92: the last shadow before a clean says status 0 with a non-zero
+    mode, while a docked S1 Pro reports status 2 with mode 0. Call this on every
+    merged update: it first withdraws an earlier inference, so the result never
+    outlives its evidence. Status ``code`` keeps the reported value, which makes
+    "Cleaning" with code 0 the marker for an inferred state.
+    """
+    if model_key(device) != SCUBA_S1_PRO_MODEL:
+        return
+    online = _online_value(state)
+    in_water = state.get("in_water")
+    if in_water is not None and "reported" in in_water.attributes:
+        state["in_water"] = in_water = EntityState(in_water.attributes["reported"])
+
+    status = state.get("status")
+    if status is None or status.attributes.get("code") != Status.IDLE:
+        return
+    if status.value == status_label(int(Status.CLEANING)):
+        status = EntityState("Offline" if online is False else status_label(int(Status.IDLE)), status.attributes)
+        state["status"] = status
+        state["running"] = EntityState(False)
+
+    mode = state.get("mode")
+    mode_code = mode.attributes.get("code") if mode is not None else None
+    reported_at = _state_value(state, "last_device_report")
+    if (
+        online is not False
+        or not mode_code
+        or not isinstance(reported_at, datetime)
+        or now - reported_at > S1_PRO_MAX_SUBMERGED_CLEAN
+    ):
+        return
+    state["status"] = EntityState(status_label(int(Status.CLEANING)), status.attributes)
+    state["running"] = EntityState(True)
+    state["in_water"] = EntityState(True, {"reported": in_water.value if in_water is not None else None})
 
 
 def supported_mode_ids_from_payload(payload: dict[str, Any]) -> list[int]:

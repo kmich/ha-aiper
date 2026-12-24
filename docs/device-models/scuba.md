@@ -275,6 +275,31 @@ encoding (no `MODEL_STATUS_SEMANTICS` entry) and the generic Scuba mode map
 (`1` Smart, `2` Floor, `3` Wall, `4` Waterline, `5` Scheduled); there is no app
 evidence to narrow it. Both are `# TODO: verify on hardware`.
 
+### Scuba S1 Pro
+
+Identifies as `Scuba_S1_Pro`. Based on three diagnostics captures and a follow-up
+report in issue #92 (main firmware V1.1.2), not verified on hardware by the
+maintainer.
+
+- On the dock it reports `status` 2 and `mode` 0, both while charging and once
+  full. The integration uses the battery level to tell Charging from Charged.
+- It loses Wi-Fi under water. Its last report before a clean is `status` 0,
+  `in_water` 0 and the active `mode` (1 for Smart). REST does not supply `mode`,
+  so that value lasts for the whole clean.
+
+The integration shows Cleaning, Running and In water when `status` is 0, `mode`
+is not 0 and the cleaner is offline. The status `code` attribute keeps the
+reported 0. The inference ends when any of those conditions changes, or four
+hours after the device timestamp of the last Machine report. Rereading an old
+shadow does not extend it.
+
+Known limit: a cleaner that finishes under water, or is lifted out and switched
+off, cannot report it and shows Cleaning until it reconnects or the four hours
+pass. An explicit `online` from REST also ends the inference, and no capture
+shows what REST sends during a clean. `# TODO: verify on hardware`: the REST
+`online` value during a clean, what the S1 Pro reports after a clean ends in the
+pool, and what it reports out of the water but not docked.
+
 ### Scuba V3
 
 Identifies as `Scuba_V3`. Onboarded from two independent field reports (issues
