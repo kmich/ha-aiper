@@ -45,7 +45,15 @@ from .coordinator_parsing import (
     _parse_dt,
     _parse_scuba_s3_cleaning_history,
 )
-from .profiles import SCUBA_S1_2025_MODEL, SCUBA_S3_MODEL, Capability, derive_device_profile, has_capability, model_key
+from .profiles import (
+    SCUBA_S1_2025_MODEL,
+    SCUBA_S1_PRO_MODEL,
+    SCUBA_S3_MODEL,
+    Capability,
+    derive_device_profile,
+    has_capability,
+    model_key,
+)
 from .redaction import redact_serial, redact_topic
 from .repairs import async_update_unknown_model_issues
 from .report_sections import report_entity_states, scuba_s3_schedule_state
@@ -70,6 +78,7 @@ from .state import (
     normalize_w2_sensor_status_update,
     normalize_w2_wqs_update,
     reconcile_scuba_s1_pro_dock_state,
+    reconcile_scuba_s1_pro_submerged_state,
     supported_mode_ids_from_payload,
 )
 from .state_common import _coerce_bool
@@ -734,6 +743,7 @@ class AiperDataUpdateCoordinator(DataUpdateCoordinator[DevicesState]):
                             normalized.pop(key, None)
                     result[sn] = merge_device_state(current, normalized, ignore_none=True)
                     reconcile_scuba_s1_pro_dock_state(device, result[sn])
+                    reconcile_scuba_s1_pro_submerged_state(device, result[sn], now)
                     self._note_s3_run_boundary(sn, current, result[sn])
                 else:
                     self._record_live_field_sources(sn, "rest", rest_live_fields.get(sn, set()), observed_at=now)
@@ -813,6 +823,7 @@ class AiperDataUpdateCoordinator(DataUpdateCoordinator[DevicesState]):
             new_data: DevicesState = dict(self.data or {})
             new_data[sn] = merge_device_state(current, updates)
             reconcile_scuba_s1_pro_dock_state(device, new_data[sn])
+            reconcile_scuba_s1_pro_submerged_state(device, new_data[sn], mqtt_received_at)
             self._note_s3_run_boundary(sn, current, new_data[sn])
             self.async_set_push_data(new_data)
 
@@ -962,6 +973,10 @@ class AiperDataUpdateCoordinator(DataUpdateCoordinator[DevicesState]):
         curr_mqtt_online = online_update.value if online_update else None
         if curr_mqtt_online is not None:
             self._last_online[sn] = curr_mqtt_online
+            if model_key(raw_device) == SCUBA_S1_PRO_MODEL:
+                # A poll whose row omits ``online`` falls back to this cache. Its
+                # older dock value would end an inferred clean (issue #92).
+                raw_device["online"] = curr_mqtt_online
 
         for key in ("OpInfo", "OpInfoReport", "OtaStatus", "CycleWork", "GetWorkMode", "RubbishBoxStatus"):
             component = None

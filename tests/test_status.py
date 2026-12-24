@@ -156,7 +156,10 @@ def test_scuba_s1_pro_docked_state(battery: int | None, label: str, charging: bo
 
 
 def test_scuba_s1_pro_offline_states_preserve_reported_status_evidence() -> None:
-    """An offline mode selection doesn't prove the cleaner is running."""
+    """Normalizing one payload never infers a clean from an offline mode selection.
+
+    The coordinator applies the time-limited S1 Pro inference after merging.
+    """
     device = {"model": "Scuba_S1_Pro", "battLevel": 100, "online": False, "mode": 1}
     docked = normalize_device_state({**device, "machineStatus": 2})
     idle = normalize_device_state({**device, "machineStatus": 0})

@@ -32,6 +32,15 @@ Alternatively, follow these manual steps:
 
 ## Recent Changes
 
+### v2.2.4
+- Scuba S1 Pro: shows **Cleaning** while it cleans under water without Wi-Fi, for up to four hours after its last report. Not yet verified on S1 Pro hardware.
+
+### v2.2.3
+- Scuba S1 Pro: shows **Charging** or **Charged** on the dock instead of "Returning".
+
+### v2.2.2
+- Scuba S3: shows **Powering off** before automatic shutdown.
+
 ### v2.2.1
 - Scuba S3: mode 1 is labelled **Auto**, matching the Aiper app and cleaning history. Automations that select "Smart" on an S3 must use "Auto".
 - Scuba S3: cleaning history and the next scheduled clean update within minutes of the cleaner coming back online, instead of once a day.

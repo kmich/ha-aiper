@@ -11,7 +11,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from custom_components.aiper.coordinator import AiperDataUpdateCoordinator
-from custom_components.aiper.state import normalize_device_state
+from custom_components.aiper.state import EntityState, normalize_device_state
 from tests.coordinator_factory import BaseFakeApi, make_coordinator
 
 
@@ -1449,6 +1449,137 @@ async def test_scuba_s1_pro_dock_state_follows_merged_battery(hass: HomeAssistan
     assert charged["status"].attributes == {"code": 2}
     assert charged["charging"].value is False
     assert charged["running"].value is False
+
+
+def _s1_pro_shadow(machine: dict[str, Any], online: int | None, reported_at: datetime) -> dict[str, Any]:
+    """Build an S1 Pro shadow snapshot whose Machine section carries its own report time."""
+    reported: dict[str, Any] = {"Machine": machine}
+    if online is not None:
+        reported["NetStat"] = {"online": online}
+    return {
+        "_topic": "$aws/things/S1PRO/shadow/get/accepted",
+        "state": {"reported": reported},
+        "metadata": {"reported": {"Machine": {"status": {"timestamp": reported_at.timestamp()}}}},
+    }
+
+
+def _s1_pro_coordinator(
+    hass: HomeAssistant, rest: dict[str, Any], model: str = "Scuba_S1_Pro"
+) -> AiperDataUpdateCoordinator:
+    """Return a coordinator holding one docked cleaner; ``rest`` is its live device-list row."""
+    raw = {"sn": "S1PRO", "model": model, "machineStatus": 2, "mode": 0, "battLevel": 100, "online": True}
+
+    class Api(BaseFakeApi):
+        async def get_devices(self) -> list[dict[str, Any]]:
+            return [{"sn": "S1PRO", **rest}]
+
+    coordinator = make_coordinator(Api(), hass=hass, _devices={"S1PRO": dict(raw)})
+    coordinator._last_metadata_fetch = {"S1PRO": dt_util.utcnow()}
+    coordinator.data = {"S1PRO": normalize_device_state(raw)}
+    return coordinator
+
+
+def _s1_pro_view(coordinator: AiperDataUpdateCoordinator) -> tuple[Any, Any, Any]:
+    state = coordinator.data["S1PRO"]
+    return state["status"].value, state["running"].value, state["in_water"].value
+
+
+S1_PRO_LAST_REPORT = {"status": 0, "mode": 1, "cap": 100, "in_water": 0}
+S1_PRO_CLEANING = ("Cleaning", True, True)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("rest_online", [{"online": False}, {"online": None}, {}])
+async def test_scuba_s1_pro_submerged_clean_survives_rest_polls(
+    hass: HomeAssistant, rest_online: dict[str, Any]
+) -> None:
+    """Issue #92: the last report before Wi-Fi drops is Idle with an active mode."""
+    coordinator = _s1_pro_coordinator(hass, {"machineStatus": 0, **rest_online})
+    coordinator._on_shadow_update("S1PRO", _s1_pro_shadow(S1_PRO_LAST_REPORT, None, dt_util.utcnow()))
+    assert _s1_pro_view(coordinator) == ("Idle", False, False)
+
+    coordinator._on_shadow_update("S1PRO", {"NetStat": {"online": 0}})
+    assert _s1_pro_view(coordinator) == S1_PRO_CLEANING
+    assert coordinator.data["S1PRO"]["status"].attributes == {"code": 0}
+    assert coordinator.data["S1PRO"]["charging"].value is False
+
+    # Once MQTT ages out, REST supplies status 0 (shown as Offline) but no mode.
+    for observation in coordinator._live_field_sources["S1PRO"].values():
+        observation["observed_at"] = dt_util.utcnow() - timedelta(minutes=20)
+    coordinator.data = await coordinator._async_update_data()
+    assert coordinator.diagnostic_field_sources["S1PRO"]["status"]["source"] == "rest"
+    assert _s1_pro_view(coordinator) == S1_PRO_CLEANING
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("payload", "expected"),
+    [
+        ({"NetStat": {"online": 1}}, ("Idle", False, False)),
+        ({"Machine": {"mode": 0}}, ("Offline", False, False)),
+        ({"Machine": {"status": 2, "mode": 0}, "NetStat": {"online": 1}}, ("Charged", False, False)),
+        ({"Machine": {"status": 1, "in_water": 1}}, ("Cleaning", True, True)),
+    ],
+)
+async def test_scuba_s1_pro_submerged_clean_yields_to_new_mqtt_evidence(
+    hass: HomeAssistant, payload: dict[str, Any], expected: tuple[Any, Any, Any]
+) -> None:
+    """Every condition that supported the inference withdraws it, water state included."""
+    coordinator = _s1_pro_coordinator(hass, {})
+    coordinator._on_shadow_update("S1PRO", _s1_pro_shadow(S1_PRO_LAST_REPORT, 0, dt_util.utcnow()))
+    assert _s1_pro_view(coordinator) == S1_PRO_CLEANING
+
+    coordinator._on_shadow_update("S1PRO", payload)
+    assert _s1_pro_view(coordinator) == expected
+    assert coordinator.data["S1PRO"]["in_water"].attributes == {}
+
+
+@pytest.mark.asyncio
+async def test_scuba_s1_pro_explicit_rest_online_ends_the_submerged_clean(hass: HomeAssistant) -> None:
+    """The MQTT online value fills a gap in REST; it does not override REST."""
+    coordinator = _s1_pro_coordinator(hass, {"online": True})
+    coordinator._on_shadow_update("S1PRO", _s1_pro_shadow(S1_PRO_LAST_REPORT, 0, dt_util.utcnow()))
+    coordinator.data = await coordinator._async_update_data()
+    assert _s1_pro_view(coordinator) == ("Idle", False, False)
+
+
+@pytest.mark.asyncio
+async def test_scuba_s1_pro_submerged_clean_ends_when_rest_reports_the_dock(hass: HomeAssistant) -> None:
+    """A REST-only dock status clears the inferred water state too."""
+    coordinator = _s1_pro_coordinator(hass, {"machineStatus": 2, "battLevel": 60, "online": True})
+    coordinator._on_shadow_update("S1PRO", _s1_pro_shadow(S1_PRO_LAST_REPORT, 0, dt_util.utcnow()))
+    for observation in coordinator._live_field_sources["S1PRO"].values():
+        observation["observed_at"] = dt_util.utcnow() - timedelta(minutes=20)
+    coordinator.data = await coordinator._async_update_data()
+    assert _s1_pro_view(coordinator) == ("Charging", False, False)
+
+
+@pytest.mark.asyncio
+async def test_scuba_s1_pro_submerged_clean_expires_and_replays_do_not_renew_it(hass: HomeAssistant) -> None:
+    """The limit runs from the device's report time, not from when HA received it."""
+    coordinator = _s1_pro_coordinator(hass, {"online": False})
+    now = dt_util.utcnow()
+    coordinator._on_shadow_update("S1PRO", _s1_pro_shadow(S1_PRO_LAST_REPORT, 0, now - timedelta(hours=3)))
+    assert _s1_pro_view(coordinator) == S1_PRO_CLEANING
+
+    coordinator.data["S1PRO"]["last_device_report"] = EntityState(now - timedelta(hours=5))
+    coordinator.data = await coordinator._async_update_data()
+    assert _s1_pro_view(coordinator) == ("Offline", False, False)
+
+    coordinator._on_shadow_update("S1PRO", _s1_pro_shadow(S1_PRO_LAST_REPORT, 0, now - timedelta(hours=5)))
+    assert _s1_pro_view(coordinator) == ("Idle", False, False)
+
+
+@pytest.mark.asyncio
+async def test_submerged_clean_needs_a_dated_report_and_an_s1_pro(hass: HomeAssistant) -> None:
+    """An undated report or another Scuba model keeps the reported state."""
+    undated = _s1_pro_coordinator(hass, {})
+    undated._on_shadow_update("S1PRO", {"Machine": S1_PRO_LAST_REPORT, "NetStat": {"online": 0}})
+    assert _s1_pro_view(undated) == ("Idle", False, False)
+
+    other = _s1_pro_coordinator(hass, {}, model="Scuba_X1")
+    other._on_shadow_update("S1PRO", _s1_pro_shadow(S1_PRO_LAST_REPORT, 0, dt_util.utcnow()))
+    assert _s1_pro_view(other) == ("Idle", False, False)
 
 
 @pytest.mark.asyncio

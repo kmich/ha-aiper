@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [2.2.4] - 2026-12-24
+
+### Fixed
+
+- The Scuba S1 Pro now shows **Cleaning**, with **Running** and **In water** on,
+  while it cleans under water. It loses Wi-Fi there and its last report says
+  Idle, so Home Assistant infers the clean from the active cleaning mode in that
+  report. The state clears when the cleaner reconnects, or four hours after the
+  report. A cleaner that finishes but stays offline can therefore show
+  **Cleaning** for longer than it ran. Not yet verified on S1 Pro hardware.
+  [#92](https://github.com/kmich/ha-aiper/issues/92)
+
 ## [2.2.3] - 2026-12-22
 
 ### Fixed
