@@ -40,6 +40,51 @@ def test_surfer_standby_state_is_normalized_at_boundary() -> None:
     assert state["mode"].value == "Off"
 
 
+@pytest.mark.parametrize("code", [2, 130])
+def test_surfer_s2_wired_charging(code: int) -> None:
+    """The S2 reports base code 2 on the cable, even with scheduled mode (#95)."""
+    device = {"deviceModel": "Surfer_S2", "machineStatus": code, "mode": 5, "runTime": 26}
+    rest = normalize_device_state(device)
+    mqtt = normalize_machine_update({"model": "Surfer_S2"}, {"status": code, "mode": 5, "run_time": 26})
+    for state in (rest, mqtt):
+        assert state["status"].value == "Charging"
+        assert state["status"].attributes == {"code": 2}
+        assert state["charging"].value is True
+        assert state["running"].value is False
+        assert state["mode"].value == "Off"
+        assert state["runtime"].value == 0.0
+
+
+def test_surfer_s2_idle_timer_is_not_cleaning_time() -> None:
+    """Idle started before 100%, and the device timer kept advancing (#95)."""
+    device = {"model": "Surfer_S2", "machineStatus": 0, "battLevel": 94, "runTime": 79}
+    idle = normalize_device_state(device)
+    assert idle["status"].value == "Idle"
+    assert idle["charging"].value is False
+    assert idle["runtime"].value == 0.0
+    assert normalize_machine_update(device, {"run_time": 268}, idle)["runtime"].value == 0.0
+
+
+def test_surfer_s2_status_only_stop_clears_runtime() -> None:
+    """Preserve active cleaning units and solar telemetry, then clear a stale timer."""
+    device = {"model": "Surfer_S2"}
+    active = normalize_machine_update(device, {"status": 129, "run_time": 25, "solar_status": 1})
+    assert active["running"].value is True
+    assert active["solar_charging"].value is True
+    assert active["runtime"].value == 0.25
+    for code in (128, 130):
+        stopped = normalize_machine_update(device, {"status": code}, active)
+        assert stopped["runtime"].value == 0.0
+        assert stopped["charging"].value is (code == 130)
+
+
+def test_surfer_s1_keeps_default_returning_status() -> None:
+    """The S2 observation does not establish charging behavior on other Surfers."""
+    state = normalize_device_state({"model": "Surfer_S1", "machineStatus": 2})
+    assert state["status"].value == "Returning"
+    assert state["running"].value is True
+
+
 def test_running_status_is_normalized_to_base_status() -> None:
     """Raw status is interpreted once into base status and running state."""
     device = {

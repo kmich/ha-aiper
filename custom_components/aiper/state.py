@@ -14,6 +14,7 @@ from .profiles import (
     SCUBA_S1_PRO_MODEL,
     SCUBA_S3_MODEL,
     SCUBA_V3_ULTRA_MODEL,
+    SURFER_S2_MODEL,
     Capability,
     DeviceFamily,
     derive_device_profile,
@@ -85,6 +86,8 @@ from .w2_state import (
 )
 
 _MINUTE_RUNTIME_MODELS = (SCUBA_S1_2025_MODEL, SCUBA_S3_MODEL)
+# The S2 timer also advances while idle (#95). Active cleaning units are unverified.
+_STATE_TIMER_MODELS = (*_MINUTE_RUNTIME_MODELS, SURFER_S2_MODEL)
 # How long an S1 Pro's last report before going offline may stand for a clean.
 # A judgement call, not a measured limit: issue #92 averages 156 minutes over 20
 # cleans, and a cleaner that stops under water cannot report that it finished.
@@ -104,7 +107,7 @@ def _current_runtime_to_hours(
     value: Any,
     running: bool | None,
 ) -> float | None:
-    """Return cleaning runtime without exposing S1/S3 state timers.
+    """Return cleaning runtime without exposing non-cleaning state timers.
 
     Both ``Scuba_S1_2025`` (firmware V2.0.1) and ``Scuba_S3`` (issues #29 and
     #59) reuse ``runTime`` / ``run_time`` for time spent in the current machine
@@ -112,7 +115,7 @@ def _current_runtime_to_hours(
     charging. Expose it as cleaning runtime only when running is not False.
     """
     key = model_key(device)
-    if key in _MINUTE_RUNTIME_MODELS and running is False:
+    if key in _STATE_TIMER_MODELS and running is False:
         return 0.0
     return _runtime_to_hours(device, value, key=key)
 
@@ -243,6 +246,14 @@ def _is_hydrocomm(device: dict[str, Any]) -> bool:
     if family is not None:
         return str(family) == DeviceFamily.HYDROCOMM.value
     return derive_device_profile(device).family is DeviceFamily.HYDROCOMM
+
+
+def _cleaner_status_code(device: RawDeviceData, raw_status: int, *, stopped: bool) -> int | None:
+    """Keep S2 wired charging distinct from the usual stopped Surfer idle state."""
+    code = status_value(raw_status)
+    if stopped and not (code == Status.RETURNING and model_key(device) == SURFER_S2_MODEL):
+        return int(Status.IDLE)
+    return code
 
 
 def _cleaner_status_text(device: dict[str, Any], status_code: int | None) -> str:
@@ -382,9 +393,7 @@ def normalize_machine_update(
             updates["charging"] = EntityState(_charging_value(raw_status))
         else:
             running = _cleaner_running(rest, raw_status)
-            status_code = status_value(raw_status)
-            if running_control and not running:
-                status_code = int(Status.IDLE)
+            status_code = _cleaner_status_code(rest, raw_status, stopped=running_control and not running)
             updates["running"] = EntityState(running)
             updates["status"] = EntityState(_cleaner_status_text(rest, status_code), {"code": status_code})
             updates["charging"] = EntityState(_cleaner_charging(rest, status_code))
@@ -413,7 +422,7 @@ def normalize_machine_update(
     elif (
         raw_status is not None
         and not hydrocomm
-        and model_key(rest) in _MINUTE_RUNTIME_MODELS
+        and model_key(rest) in _STATE_TIMER_MODELS
         and not _cleaner_running(rest, raw_status)
     ):
         updates["runtime"] = EntityState(0.0)
@@ -630,9 +639,7 @@ def normalize_device_state(raw: RawDeviceData) -> DeviceState:
 
     if raw_status is not None and not hydrocomm:
         running = _cleaner_running(raw, raw_status)
-        status_code = status_value(raw_status)
-        if running_control and not running:
-            status_code = int(Status.IDLE)
+        status_code = _cleaner_status_code(raw, raw_status, stopped=running_control and not running)
     else:
         running = None
         status_code = raw_status if hydrocomm else None
