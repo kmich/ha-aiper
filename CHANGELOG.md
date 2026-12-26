@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+## [2.2.5] - 2026-12-26
+
+### Fixed
+
+- The Surfer S2 now shows **Charging**, with **Running** off, while it charges
+  by cable, instead of "Returning". It reports Idle shortly before the battery
+  reaches 100%, so **Charging** can turn off early. Reported and fixed by
+  [@spenceh14](https://github.com/spenceh14) in
+  [#95](https://github.com/kmich/ha-aiper/issues/95) and
+  [#96](https://github.com/kmich/ha-aiper/pull/96).
+- Surfer S2 **Current cleaning time** reads 0 while the cleaner is idle or
+  charging instead of counting up for hours.
+  [#95](https://github.com/kmich/ha-aiper/issues/95)
+
+Both changes are based on Home Assistant readings from an S2. The updated
+version has not yet been verified on S2 hardware.
+
 ## [2.2.4] - 2026-12-24
 
 ### Fixed

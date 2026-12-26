@@ -127,6 +127,23 @@ idle, not from a reported `Machine.mode=0`. Surfer should not be exposed
 through the Scuba/Shark cleaning-mode select unless new evidence proves a
 Surfer firmware exposes selectable cleaning modes.
 
+## Wired Charging And Timer
+
+Reported on a stationary, dry Surfer S2 in issue #95 (2026-12-25), from Home
+Assistant entity readings rather than raw payloads:
+
+- base status `2` while charging by cable, `0` after unplugging, and `2` again
+  after reconnecting
+- base status `0` from about 94% battery while still connected and charging,
+  so Home Assistant shows `Idle` for the last part of the charge
+- the `run_time` timer kept advancing while idle, by about 60 counts per hour,
+  so it is not cleaning time in that state
+
+Home Assistant shows status `2` as `Charging` on the S2 only, and reports 0
+cleaning time while the cleaner is stopped. The idle rate suggests the timer
+counts minutes, but the unit during active cleaning is unverified, so the
+existing hundredths-of-an-hour conversion still applies there.
+
 ## Rejected Or Redundant During Verification
 
 The following were tested against Surfer S2 and should not be used for Surfer
