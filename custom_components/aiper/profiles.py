@@ -63,6 +63,7 @@ SCUBA_S3_MODEL = "scuba_s3"
 SCUBA_P1_PRO_MODEL = "scuba_p1_pro"
 SCUBA_V3_MODEL = "scuba_v3"
 SCUBA_V3_ULTRA_MODEL = "scuba_v3_ultra"
+SURFER_S2_MODEL = "surfer_s2"
 
 COMMON_CAPABILITIES = frozenset(
     {
@@ -328,12 +329,21 @@ SCUBA_V3_ULTRA_STATUS_SEMANTICS = StatusSemantics(
     running=frozenset({int(Status.CLEANING)}),
 )
 
+# Wired charging on the Surfer S2 (#95). The device returns to idle before
+# the battery reaches 100%. Solar charging has its own independent flag.
+SURFER_S2_STATUS_SEMANTICS = StatusSemantics(
+    labels={int(Status.RETURNING): "Charging"},
+    charging=frozenset({int(Status.RETURNING), int(Status.CHARGING)}),
+    running=frozenset({int(Status.CLEANING)}),
+)
+
 MODEL_STATUS_SEMANTICS: dict[str, StatusSemantics] = {
     SCUBA_S1_2025_MODEL: SCUBA_S1_2025_STATUS_SEMANTICS,
     SCUBA_S1_PRO_MODEL: SCUBA_S1_PRO_STATUS_SEMANTICS,
     SCUBA_S3_MODEL: SCUBA_S3_STATUS_SEMANTICS,
     SCUBA_V3_MODEL: SCUBA_V3_STATUS_SEMANTICS,
     SCUBA_V3_ULTRA_MODEL: SCUBA_V3_ULTRA_STATUS_SEMANTICS,
+    SURFER_S2_MODEL: SURFER_S2_STATUS_SEMANTICS,
 }
 
 
