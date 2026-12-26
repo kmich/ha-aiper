@@ -32,6 +32,9 @@ Alternatively, follow these manual steps:
 
 ## Recent Changes
 
+### v2.2.5
+- Surfer S2: shows **Charging** instead of "Returning" while charging by cable, and Current cleaning time stays at 0 while idle or charging. The update is not yet verified on S2 hardware.
+
 ### v2.2.4
 - Scuba S1 Pro: shows **Cleaning** while it cleans under water without Wi-Fi, for up to four hours after its last report. Not yet verified on S1 Pro hardware.
 
